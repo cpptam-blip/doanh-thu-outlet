@@ -1,5 +1,5 @@
 // API giả cho kiểm thử giao diện, dữ liệu nạp từ /__seed.json
-let R = null, id = 1; const cp = x => JSON.parse(JSON.stringify(x)), K = { rev_members: ['members', 'email'], rev_roles: ['roles', 'id'], rev_outlets: ['outlets', 'id'], rev_targets: ['targets', 'o', 'ym'], rev_debts: ['debts', 'id'], rev_item_map: ['itemMap', 'o', 'key'] };
+let R = null, id = 1; const cp = x => JSON.parse(JSON.stringify(x)), K = { rev_members: ['members', 'email'], rev_roles: ['roles', 'id'], rev_outlets: ['outlets', 'id'], rev_targets: ['targets', 'o', 'ym'], rev_debts: ['debts', 'id'], rev_history: ['history', 'o', 'ym'], rev_item_map: ['itemMap', 'o', 'key'] };
 const init = async () => { if (!R) { R = { debts: [], itemMap: [], roles: [], members: [], ...await (await fetch('/__seed.json')).json() }; window.__R = R; } }; const imps = [];
 export const session = async () => window.__noauth ? null : 'admin@example.com'; export const onAuth = () => { }; export const login = async () => { }; export const logout = async () => { };
 export const loadAll = async () => { await init(); return cp(R); };

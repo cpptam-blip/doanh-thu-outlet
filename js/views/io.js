@@ -59,11 +59,23 @@ function ws(wb, name, cols, rows, { title, total } = {}) {
   s.getRow(hr).height = 30; rows.forEach((r, k) => { const x = s.getRow(hr + 1 + k); r.forEach((v, i) => { const e = x.getCell(i + 1); e.value = v ?? null; if (cols[i].f) e.numFmt = cols[i].f; e.border = { bottom: { style: 'hair', color: { argb: 'FFC5CEDA' } } }; if (total && k === rows.length - 1) { e.font = { bold: true }; e.border = { top: { style: 'thin' } }; } }); }); return s;
 }
 const save = async (wb, name) => download(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name);
+// Sheet 12 tháng: cả tháng (ước tính hoặc mục tiêu) và thực đạt đứng ở cột riêng
+function yearSheets(S, wb, os, years) {
+  const D = S.D, F = { f: MF, w: 17 }, add = v => v.some(x => x != null) ? v.reduce((s, x) => s + (x || 0), 0) : null;
+  for (const y of years) for (const [key, nm] of [['dt', 'DT++'], ['net', 'DT thuần']]) {
+    const M = os.map(o => D.months(o, y)); if (!M.some(m => m.some(x => x.base || x.act))) continue; const k = M.some(m => m.some(x => x.est)) ? 'ước tính cả tháng' : 'mục tiêu';
+    const rows = Array.from({ length: 12 }, (_, i) => { const p = M.map(m => [m[i].base?.[key] ?? null, m[i].act?.[key] ?? null]); return [`Tháng ${i + 1}/${y}`, ...p.flat(), ...(os.length > 1 ? [add(p.map(x => x[0])), add(p.map(x => x[1]))] : [])]; });
+    rows.push(['Cả năm', ...rows[0].slice(1).map((_, j) => add(rows.map(r => r[j + 1])))]);
+    ws(wb, `12 tháng ${y} ${nm}`, [{ t: 'Tháng', w: 14 }, ...[...os, ...(os.length > 1 ? ['Tổng'] : [])].flatMap(o => [{ t: `${o} ${k}`, ...F }, { t: `${o} thực đạt`, ...F }])], rows, { title: `${nm} 12 THÁNG NĂM ${y}`, total: true });
+  }
+}
 async function report(S, os, a, z, tag) {
-  const D = S.D, wb = new window.ExcelJS.Workbook(), ds = range(a, z), nm = `${dmy(a)} – ${dmy(z)}`, M = { f: MF, w: 17 }, has = D.agg(os, ds, { est: false }); if (!has.n) throw new Error('Khoảng này chưa có số liệu');
+  const D = S.D, wb = new window.ExcelJS.Workbook(), ds = range(a, z), nm = `${dmy(a)} – ${dmy(z)}`, M = { f: MF, w: 17 }, has = D.agg(os, ds, { est: false }); const years = [...new Set([a.slice(0, 4), z.slice(0, 4)])]; if (!has.n && !years.some(y => os.some(o => D.months(o, y).some(x => x.base)))) throw new Error('Khoảng này chưa có số liệu');
+  if (!has.n) { yearSheets(S, wb, os, years); return save(wb, `Doanh_thu_${tag}_${a}_${z}.xlsx`); }
   const line = (o, A, t) => [o, A.dt, t, t ? A.dt / t : null, A.net, A.gross, A.pax, A.bill, A.kb, A.ta, A.perBill, A.disc + A.foc, A.n], act = o => ds.filter(d => D.calc(o, d));
   const tt = os.map(o => D.sumTarget([o], act(o))), rows = os.map((o, i) => line(D.out[o].name, D.agg([o], ds, { est: false }), tt[i])); if (os.length > 1) rows.push(line('Tổng', has, tt.reduce((s, v) => s + (v || 0), 0) || null));
   ws(wb, 'Tổng hợp', [{ t: 'Outlet', w: 28 }, { t: 'DT++', ...M }, { t: 'Mục tiêu các ngày có số', ...M }, { t: '% đạt', f: PF, w: 10 }, { t: 'DT thuần', ...M }, { t: 'Tổng DT', ...M }, { t: 'Pax', f: MF, w: 10 }, { t: 'Bill', f: MF, w: 10 }, { t: 'Khách/Bill', f: '0.0', w: 11 }, { t: 'TA/khách', f: MF, w: 13 }, { t: 'DT/Bill', f: MF, w: 14 }, { t: 'Giảm giá + FOC', ...M }, { t: 'Số ngày', f: '0', w: 9 }], rows, { title: 'BÁO CÁO DOANH THU ' + nm, total: os.length > 1 });
+  yearSheets(S, wb, os, years);
   const L = []; for (const d of ds) for (const o of os) { const x = D.calc(o, d); if (x) { const t = D.target(o, d); L.push([dmy(d), DOW[dow(d)], o, x.dt, t, t ? x.dt / t : null, x.net, x.gross, x.disc, x.foc, x.sur, x.svc, x.vat, x.pax, x.bill, x.pax ? x.net / x.pax : null, x.bill ? x.dt / x.bill : null, x.ops?.weather || '', x.ops?.event || '', D.rec(o, d).status === 'approved' ? 'Đã duyệt' : 'Đã nhập']); } }
   ws(wb, 'Theo ngày', [{ t: 'Ngày', w: 12 }, { t: 'Thứ', w: 6 }, { t: 'Outlet', w: 9 }, ...['DT++', 'Mục tiêu'].map(t => ({ t, ...M })), { t: '% đạt', f: PF, w: 10 }, ...['DT thuần', 'Tổng DT', 'Giảm giá', 'FOC', 'Phụ thu', 'Phí dịch vụ', 'VAT'].map(t => ({ t, ...M, w: 15 })), { t: 'Pax', f: MF, w: 9 }, { t: 'Bill', f: MF, w: 9 }, { t: 'TA/khách', f: MF, w: 12 }, { t: 'DT/Bill', f: MF, w: 13 }, { t: 'Thời tiết', w: 15 }, { t: 'Sự kiện', w: 13 }, { t: 'Trạng thái', w: 12 }], L);
   const B = os.map(o => D.agg([o], ds, { est: false })), cols = [{ t: 'Nhóm hàng', w: 26 }, ...os.flatMap(o => [{ t: D.out[o].name, ...M }, { t: '%', f: PF, w: 9 }]), ...(os.length > 1 ? [{ t: 'Tổng', ...M }, { t: '%', f: PF, w: 9 }] : [])], all = os.length > 1 ? [...B, has] : B;

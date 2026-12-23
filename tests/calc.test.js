@@ -24,4 +24,7 @@ const day = (d, v, p) => ({ o: 'A', d, status: 'entered', data: { g: { beer: v }
 const D = new Data({ outlets: [incl], daily: [day('2027-01-01', 1050000, 1), day('2027-01-02', 2100000, 9), { ...day('2027-01-03', 9e9, 1), status: 'draft' }], history: [{ o: 'A', ym: '2026-12', net: 31e6, pax: 310 }] });
 const a = D.agg(['A'], ['2027-01-01', '2027-01-02', '2027-01-03']); assert.equal(a.n, 2); near(a.ta, 300000); // cộng tử và mẫu rồi mới chia
 const e = D.agg(['A'], Array.from({ length: 31 }, (_, i) => '2026-12-' + String(i + 1).padStart(2, '0'))); assert.ok(e.isEst); near(e.net, 31e6);
+const D2 = new Data({ outlets: [incl], daily: [day('2026-12-01', 1050000, 1)], history: [{ o: 'A', ym: '2026-12', net: 31e6, pax: 310 }] }), m = D2.months('A', '2026')[11];
+assert.equal(m.base.net, 31e6); near(m.act.net, 1e6); // ước tính cả tháng và thực đạt tách riêng
+assert.equal(D2.agg(['A'], ['2026-12-01', '2026-12-02']).nEst, 0); // tháng có số thật thì không cộng thêm ước tính
 console.log('calc: ok');

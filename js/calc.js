@@ -145,6 +145,15 @@ export class Data {
     const v = this._e.get(k); return v ? { net: v.net[d], dt: v.net[d] * factor(this.out[o]), pax: v.pax[d], est: true } : null;
   }
   last(os = this.ids, max = '9999') { let m = null; for (const [k, r] of this.day) { const [o, d] = k.split('|'); if (os.includes(o) && d <= max && this.counted(r) && (!m || d > m)) m = d; } return m; }
+  // 12 tháng của một năm: cả tháng (ước tính, hoặc mục tiêu nếu không có ước tính) và thực đạt, không cộng lẫn
+  months(o, y) {
+    return Array.from({ length: 12 }, (_, i) => {
+      const ym = `${y}-${String(i + 1).padStart(2, '0')}`, f = factor(this.out[o]), h = this.hist.get(o + '|' + ym), t = this.tg.get(o + '|' + ym) || {};
+      const base = h ? { net: h.net, dt: h.net * f, pax: n(h.pax) || null } : n(t.dt) > 0 || n(t.net) > 0 ? { net: n(t.dt) > 0 ? t.dt / f : t.net, dt: n(t.dt) > 0 ? t.dt : t.net * f, pax: n(t.pax) || null } : null;
+      const a = this.agg([o], range(ym + '-01', ym + '-' + daysIn(ym)), { est: false });
+      return { ym, est: !!h, base, act: a.n ? { net: a.net, dt: a.dt, pax: a.pax, last: this.last([o], ym + '-31') } : null };
+    });
+  }
   // Cộng dồn tử và mẫu, sau đó mới chia
   agg(os, dates, { est = true, only } = {}) {
     const a = { dt: 0, net: 0, gross: 0, pax: 0, bill: 0, disc: 0, foc: 0, sur: 0, svc: 0, vat: 0, calc: 0, n: 0, nEst: 0, days: 0, g: {}, t: {}, pays: {}, sh: [0, 0, 0], bDt: 0, bPax: 0, bBev: 0, bFood: 0, pNet: 0, pPax: 0, bBill: 0, shDt: 0 };
