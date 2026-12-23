@@ -1,0 +1,32 @@
+import { period, range, prevDate, lastYear, daysIn, dow, addDays, ymOf, TYPES } from '../calc.js';
+import { pct, short, vnd, dm, dmy, DOW, esc } from '../fmt.js';
+import { chip } from '../ui.js';
+export const TC = { bev: '#257de0', combo: '#f47230', cct: '#00b894', food: '#f2a600', souvenir: '#ee7fac', other: '#6a4ce2' };
+export const PREV = { day: 'tuần trước', week: 'tuần trước', month: 'tháng trước', quarter: 'quý trước', year: 'năm trước' };
+// Bối cảnh tính toán của một kỳ
+export function ctx(S, os = S.sel(), kind = S.kind, d = S.q.d, m = S.q.m) {
+  const D = S.D, P = period(kind, d), dates = range(P.from, P.to), asof = {}, key = m === 'net' ? 'net' : 'dt';
+  for (const o of os) { let a = null; for (const x of dates) if (D.calc(o, x) || D.est(o, x)) a = x; asof[o] = a; }
+  const only = (o, x) => asof[o] && x <= asof[o], ends = Object.values(asof).filter(Boolean).sort(), last = ends.at(-1) || null;
+  const T = (ds, f, oo = os) => key === 'net' ? D.sumTargetNet(oo, ds, f) : D.sumTarget(oo, ds, f);
+  const A = D.agg(os, dates), full = os.every(o => dates.every(x => D.target(o, x) !== null)), whole = full ? T(dates) : null, toDate = full ? T(dates, only) : null;
+  return { D, os, kind, d, P, dates, asof, only, last, key, T, A, v: A.empty ? null : A[key], whole, toDate, prev: D.compare(os, dates, kind, prevDate), yoy: D.compare(os, dates, kind, lastYear) };
+}
+export const forecastAll = (c, os = c.os) => { let s = 0; for (const o of os) { if (!c.asof[o]) return null; const f = c.D.forecast(o, c.kind, c.P.from, c.P.to, c.asof[o], c.key); if (f === null) return null; s += f; } return s; };
+export function delta(cmp, key, label) {
+  if (!cmp) return ''; const a = cmp.cur[key], b = cmp.base[key]; if (a == null || !(b > 0)) return ''; const r = a / b - 1, up = r >= 0;
+  return `<span class="delta"><b class="${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${pct(Math.abs(r))}</b> ${label}${cmp.base.isEst ? ' ' + chip('Ước tính') : ''}</span>`;
+}
+export function buckets(kind, d) {
+  const P = period(kind, d), ds = range(P.from, P.to);
+  if (kind === 'day') { const a = addDays(d, -13); return range(a, d).map(x => ({ label: dm(x), name: `${DOW[dow(x)]} ${dmy(x)}`, dates: [x], d: x })); }
+  if (kind === 'week' || kind === 'month') return ds.map(x => ({ label: kind === 'week' ? DOW[dow(x)] + ' ' + dm(x) : String(+x.slice(8)), name: `${DOW[dow(x)]} ${dmy(x)}`, dates: [x], d: x }));
+  if (kind === 'quarter') { const r = []; for (const x of ds) { if (!r.length || dow(x) === 0) r.push({ dates: [], d: x }); r.at(-1).dates.push(x); } return r.map(b => ({ ...b, label: dm(b.dates[0]), name: `${dm(b.dates[0])} – ${dm(b.dates.at(-1))}` })); }
+  const y = d.slice(0, 4); return Array.from({ length: 12 }, (_, i) => { const ym = y + '-' + String(i + 1).padStart(2, '0'); return { label: 'T' + (i + 1), name: `Tháng ${i + 1}/${y}`, dates: range(ym + '-01', ym + '-' + daysIn(ym)), d: ym + '-01' }; });
+}
+export function mixBars(A, out, { subs = true, groups, wines, amount = vnd } = {}) {
+  const max = Math.max(...TYPES.map(t => A.t[t.id] || 0), 1), row = (n, v, sub) => `<div class="hb ${sub ? 'sub' : ''}"><span>${esc(n)}</span><div><div class="b" style="width:${Math.max(0, v / max * 100)}%"></div></div><span>${v ? amount(v) : '–'}</span><span>${v ? pct(v / A.gross) : '–'}</span></div>`;
+  return TYPES.map(t => { const v = A.t[t.id] || 0, gs = groups.filter(g => g.type === t.id); return row(t.name, v) + (subs && gs.length > 1 ? gs.map(g => row(g.name, A.g[g.id] || 0, 1) + (g.id === 'wine' && out?.wine_detail && wines ? wines.map(w => row('– ' + w.name, A.g[w.id] || 0, 1)).join('') : '')).join('') : ''); }).join('');
+}
+export const mk = v => v == null ? '–' : short(v);
+export { ymOf };

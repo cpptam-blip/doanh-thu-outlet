@@ -1,0 +1,75 @@
+import * as api from './api.js';
+import { Data, todayVN, period, shift } from './calc.js';
+import { esc, dmy, dm, DOWL } from './fmt.js';
+import { $, $$, paint, resetCharts, toast, initTip, busy } from './ui.js';
+import overview from './views/overview.js'; import daily from './views/daily.js'; import analysis from './views/analysis.js';
+import entry from './views/entry.js'; import io from './views/io.js'; import settings from './views/settings.js';
+
+const ic = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const VIEWS = {
+  overview: { name: 'Tổng quan', icon: ic('<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z"/>'), v: overview, perm: ['view'], bar: 1 },
+  daily: { name: 'Báo cáo ngày', icon: ic('<path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3"/>'), v: daily, perm: ['view'], bar: 1 },
+  analysis: { name: 'Phân tích', icon: ic('<path d="M4 20V4M4 20h16M8 15l4-5 3 3 5-7"/>'), v: analysis, perm: ['view'], bar: 1 },
+  entry: { name: 'Nhập liệu', icon: ic('<path d="M12 20h8M15 5l4 4L8 20H4v-4z"/>'), v: entry, perm: ['edit', 'approve', 'view_debts', 'view_ops'], bar: 1 },
+  io: { name: 'Import / Export', icon: ic('<path d="M7 4v13M3 13l4 4 4-4M17 20V7M13 11l4-4 4 4"/>'), v: io, perm: ['import', 'export'] },
+  settings: { name: 'Cài đặt', icon: ic('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'), v: settings, perm: ['settings', 'targets', 'users', 'audit'] }
+};
+export const KINDS = { day: 'Ngày', week: 'Tuần', month: 'Tháng', quarter: 'Quý', year: 'Năm' };
+export const S = { me: null, role: null, raw: null, D: null, q: {}, view: 'overview', api };
+S.can = (p, o) => !!S.role?.perms.includes(p) && (!o || S.me.outlets.includes('*') || S.me.outlets.includes(o));
+S.ids = () => S.D.ids; S.sel = () => S.q.o === 'ALL' ? S.D.ids : [S.q.o];
+S.go = (view, q = {}) => { const p = new URLSearchParams({ ...S.q, tab: '', ...q }); for (const [k, v] of [...p]) if (!v || (k === 'm' && v === 'dt')) p.delete(k); location.hash = '#/' + view + '?' + p; };
+S.link = (view, q = {}) => { const p = new URLSearchParams({ ...S.q, tab: '', ...q }); for (const [k, v] of [...p]) if (!v) p.delete(k); return '#/' + view + '?' + p; };
+S.label = (k, d) => { const p = period(k, d); return k === 'day' ? `${DOWL[(new Date(d + 'T00:00Z').getUTCDay() + 6) % 7]}, ${dmy(d)}` : k === 'week' ? `${dm(p.from)} – ${dmy(p.to)}` : k === 'month' ? `Tháng ${+d.slice(5, 7)}/${d.slice(0, 4)}` : k === 'quarter' ? `Quý ${Math.ceil(+d.slice(5, 7) / 3)}/${d.slice(0, 4)}` : `Năm ${d.slice(0, 4)}`; };
+S.reload = async () => { S.raw = await api.loadAll(); S.me = S.raw.members.find(m => m.email === S.email && m.active) || null; S.role = S.raw.roles.find(r => r.id === S.me?.role_id) || null; S.D = new Data(S.raw); };
+S.refresh = async () => { await S.reload(); render(); };
+S.dirty = false;
+
+function parse() {
+  const [v, qs] = location.hash.replace(/^#\/?/, '').split('?'), q = Object.fromEntries(new URLSearchParams(qs || ''));
+  const allowed = Object.keys(VIEWS).filter(k => VIEWS[k].perm.some(p => S.can(p)));
+  S.view = allowed.includes(v) ? v : allowed[0]; S.allowed = allowed;
+  q.o = S.D.ids.includes(q.o) ? q.o : S.D.ids.length === 1 ? S.D.ids[0] : 'ALL'; q.p = KINDS[q.p] ? q.p : 'month'; q.m = q.m === 'net' ? 'net' : 'dt';
+  if (!/^\d{4}-\d\d-\d\d$/.test(q.d || '') || isNaN(new Date(q.d))) q.d = S.D.last(q.o === 'ALL' ? S.D.ids : [q.o]) || todayVN();
+  S.q = q;
+}
+function topbar() {
+  const v = VIEWS[S.view], q = S.q, one = S.view === 'daily' || (S.view === 'entry' && q.tab !== 'cal' && !!q.tab), cal = S.view === 'entry' && (!q.tab || q.tab === 'cal'), kind = one ? 'day' : cal ? 'month' : q.p; S.kind = kind;
+  if (!v.bar) return `<div class="top"><h1 style="font-size:17px">${v.name}</h1></div>`;
+  return `<div class="top"><div class="seg" role="group" aria-label="Outlet">${(S.D.ids.length > 1 ? `<button data-o="ALL" aria-pressed="${q.o === 'ALL'}">Tất cả</button>` : '') + S.D.ids.map(o => `<button data-o="${o}" aria-pressed="${q.o === o}"><i style="background:${esc(S.D.out[o].color)}"></i>${o}</button>`).join('')}</div>
+  ${one || cal ? '' : `<div class="seg" role="group" aria-label="Kỳ">${Object.entries(KINDS).map(([k, n]) => `<button data-p="${k}" aria-pressed="${q.p === k}">${n}</button>`).join('')}</div>`}
+  ${S.view === 'overview' || S.view === 'analysis' ? `<div class="seg" role="group" aria-label="Thước đo"><button data-m="dt" aria-pressed="${q.m === 'dt'}">DT++</button><button data-m="net" aria-pressed="${q.m === 'net'}">DT thuần</button></div>` : ''}
+  <div class="date"><button class="btn icon" data-s="-1" aria-label="Kỳ trước">‹</button><label><strong>${S.label(kind, q.d)}</strong><input type="date" value="${q.d}" aria-label="Chọn ngày"></label><button class="btn icon" data-s="1" aria-label="Kỳ sau">›</button></div></div>`;
+}
+let drawn = '';
+export function render() {
+  parse(); resetCharts(); const same = drawn === location.hash, y = scrollY, v = VIEWS[S.view]; S.dirty = false;
+  $('#app').innerHTML = `<div class="shell"><nav class="nav" aria-label="Chính"><div class="brand"><img src="icon.svg" alt="">Doanh thu Outlet</div>${S.allowed.map(k => `<a href="${S.link(k)}" ${k === S.view ? 'aria-current="page"' : ''}>${VIEWS[k].icon}${VIEWS[k].name}</a>`).join('')}<div class="me"><b>${esc(S.me.name || S.role.name)}</b>${esc(S.email)}<br><button data-theme-t>Sáng / tối</button><button data-out>Đăng xuất</button></div></nav><main>${topbar()}<div id="view"></div><div class="mob"><span class="muted">${esc(S.email)}</span><button class="btn tiny" data-theme-t>Sáng / tối</button><button class="btn tiny" data-out>Đăng xuất</button></div></main></div>`;
+  document.title = v.name + ' · Doanh thu Outlet'; v.v($('#view'), S); paint(); if (same) scrollTo(0, y); else if (drawn.split('?')[0] !== location.hash.split('?')[0]) scrollTo(0, 0); drawn = location.hash;
+  const di = $('.date input'); if (di) { di.onchange = () => di.value && S.go(S.view, { ...S.q, d: di.value }); di.onclick = () => { try { di.showPicker(); } catch { } }; }
+}
+const leave = () => !S.dirty || confirm('Số liệu vừa nhập chưa được lưu. Rời trang này?');
+document.addEventListener('click', e => {
+  const b = e.target.closest('button,[data-go],a'); if (!b) return;
+  if (b.matches('a[href^="#/"]') && !leave()) return e.preventDefault();
+  if (b.dataset.go) { if (leave()) location.hash = b.dataset.go; return; }
+  if (b.dataset.tbl !== undefined) { const c = b.closest('.card'), on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); $('.tbl', c).hidden = !on; $('.viz', c).hidden = on; return; }
+  if (b.closest('.top')) { const t = { ...S.q }; if (b.dataset.o) t.o = b.dataset.o; else if (b.dataset.p) t.p = b.dataset.p; else if (b.dataset.m) t.m = b.dataset.m; else if (b.dataset.s) t.d = shift(S.kind, S.q.d, +b.dataset.s); else return; if (leave()) S.go(S.view, t); return; }
+  if (b.dataset.themeT !== undefined) { const r = document.documentElement, n = r.dataset.theme === 'dark' ? 'light' : 'dark'; r.dataset.theme = n; try { localStorage.setItem('rev-theme', n); } catch { } return; }
+  if (b.dataset.out !== undefined && leave()) busy(b, async () => { await api.logout(); start(null); });
+});
+addEventListener('hashchange', () => S.me && render()); let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(paint, 120); });
+addEventListener('beforeunload', e => { if (S.dirty) e.preventDefault(); });
+
+function login(msg = '') {
+  $('#app').innerHTML = `<div class="center"><form class="login"><img src="icon.svg" alt=""><h1>Doanh thu Outlet</h1>${msg ? `<p class="muted">${esc(msg)}</p>` : ''}<label class="fld">Email<input type="email" name="email" required autocomplete="email" autofocus></label><button class="btn primary" style="justify-content:center">Gửi link đăng nhập</button></form></div>`;
+  $('form').onsubmit = e => { e.preventDefault(); const em = e.target.email.value.trim().toLowerCase(); busy($('button', e.target), async () => { await api.login(em); $('.login').innerHTML = `<img src="icon.svg" alt=""><h1>Kiểm tra email</h1><p>Link đăng nhập đã được gửi tới <b>${esc(em)}</b>.</p>`; }); };
+}
+async function start(email) {
+  S.email = email; if (!email) { S.me = null; return login(); }
+  try { await S.reload(); } catch (e) { $('#app').innerHTML = `<div class="center"><div class="login"><h1>Không tải được dữ liệu</h1><p>${esc(e.message)}</p><button class="btn primary">Thử lại</button></div></div>`; $('.login button').onclick = () => start(email); return; }
+  if (!S.me || !S.role) { S.me = null; $('#app').innerHTML = `<div class="center"><div class="login"><img src="icon.svg" alt=""><h1>Chưa được cấp quyền</h1><p>${esc(email)} chưa có trong danh sách người dùng. Liên hệ quản trị để được thêm.</p><button class="btn" data-out>Đăng nhập email khác</button></div></div>`; return; }
+  if (!S.D.ids.length) { $('#app').innerHTML = `<div class="center"><p>Tài khoản chưa được giao outlet.</p></div>`; return; }
+  render();
+}
+initTip(); api.onAuth(e => { if (e !== S.email) start(e); }); start(await api.session());

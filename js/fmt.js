@@ -1,0 +1,15 @@
+const nf = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
+const f1 = (v, k) => v.toLocaleString('vi-VN', { minimumFractionDigits: k, maximumFractionDigits: k });
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const nil = v => v === null || v === undefined || !isFinite(v);
+export const num = v => nil(v) ? '–' : nf.format(Math.round(v)).replace('-', '−');
+export const vnd = v => nil(v) ? '–' : num(v) + ' ₫';
+export const short = v => { if (nil(v)) return '–'; const a = Math.abs(v), s = v < 0 ? '−' : ''; return s + (a >= 1e9 ? f1(a / 1e9, 2) + ' tỷ' : a >= 1e6 ? f1(a / 1e6, a >= 1e8 ? 0 : 1) + ' tr' : a >= 1e3 ? f1(a / 1e3, 0) + 'k' : nf.format(a)); };
+export const axis = v => { const a = Math.abs(v); return a >= 1e9 ? f1(a / 1e9, a % 1e9 ? 1 : 0) + ' tỷ' : a >= 1e6 ? f1(a / 1e6, a % 1e6 ? 1 : 0) + ' tr' : a >= 1e3 ? f1(a / 1e3, a % 1e3 ? 1 : 0) + 'k' : nf.format(a); };
+export const pct = (v, k = 1) => nil(v) ? '–' : f1(v * 100, k).replace('-', '−') + '%';
+export const dec = (v, k = 1) => nil(v) ? '–' : f1(v, k);
+export const dm = d => d.slice(8, 10) + '/' + d.slice(5, 7);
+export const dmy = d => d ? dm(d) + '/' + d.slice(0, 4) : '';
+export const DOW = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+export const DOWL = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'];
+export const time = t => new Date(t).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });

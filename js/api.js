@@ -1,0 +1,32 @@
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const ok = ({ data, error }) => { if (error) throw new Error(vi(error.message)); return data; };
+function vi(m) {
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Mất kết nối mạng. Số liệu chưa được lưu.';
+  if (/row-level security|permission denied/i.test(m)) return 'Bạn không có quyền thực hiện thao tác này.';
+  if (/foreign key/i.test(m)) return 'Mục này đang được sử dụng nên không xoá được.';
+  if (/duplicate key/i.test(m)) return 'Mục này đã tồn tại.';
+  if (/rate limit/i.test(m)) return 'Đã gửi quá nhiều email. Vui lòng thử lại sau ít phút.';
+  return m;
+}
+async function all(t, order) { // đọc hết, mỗi lượt 1000 dòng
+  const r = []; for (let i = 0; ; i += 1000) { let q = sb.from(t).select('*'); for (const c of order) q = q.order(c); const x = ok(await q.range(i, i + 999)); r.push(...x); if (x.length < 1000) return r; }
+}
+export const session = async () => (await sb.auth.getSession()).data.session?.user?.email?.toLowerCase() || null;
+export const onAuth = f => sb.auth.onAuthStateChange((e, s) => { if (e === 'SIGNED_IN' || e === 'SIGNED_OUT') setTimeout(() => f(s?.user?.email?.toLowerCase() || null), 0); });
+export const login = async email => ok(await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } }));
+export const logout = () => sb.auth.signOut({ scope: 'local' });
+export async function loadAll() {
+  const [members, roles, outlets, daily, ops, targets, history, debts, itemMap] = await Promise.all([
+    all('rev_members', ['email']), all('rev_roles', ['sort', 'id']), all('rev_outlets', ['sort', 'id']), all('rev_daily', ['o', 'd']), all('rev_ops', ['o', 'd']),
+    all('rev_targets', ['o', 'ym']), all('rev_history', ['o', 'ym']), all('rev_debts', ['d', 'id']), all('rev_item_map', ['o', 'key'])]);
+  return { members, roles, outlets, daily, ops, targets, history, debts, itemMap };
+}
+export const saveDays = async (rows, file = null) => ok(await sb.rpc('rev_save_days', { p_rows: rows, p_file: file }));
+export const setStatus = async (o, days, st) => ok(await sb.rpc('rev_set_status', { p_o: o, p_days: days, p_status: st }));
+export const undoImport = async id => ok(await sb.rpc('rev_undo_import', { p_id: id }));
+export const imports = async () => ok(await sb.from('rev_imports').select('id,file,outlets,days,by_email,at,undone_at').order('at', { ascending: false }).limit(30));
+export const audit = async () => ok(await sb.from('rev_audit').select('*').order('id', { ascending: false }).limit(200));
+export const upsert = async (t, rows) => ok(await sb.from(t).upsert(rows).select());
+export const insert = async (t, rows) => ok(await sb.from(t).insert(rows).select());
+export async function remove(t, match) { const r = ok(await sb.from(t).delete().match(match).select()); if (!r.length) throw new Error('Bạn không có quyền thực hiện thao tác này.'); return r; }
