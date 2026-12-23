@@ -16,7 +16,8 @@ const VIEWS = {
 };
 export const KINDS = { day: 'Ngày', week: 'Tuần', month: 'Tháng', quarter: 'Quý', year: 'Năm' };
 export const S = { me: null, role: null, raw: null, D: null, q: {}, view: 'overview', api };
-S.can = (p, o) => !!S.role?.perms.includes(p) && (!o || S.me.outlets.includes('*') || S.me.outlets.includes(o));
+const WRITE = ['edit', 'approve', 'import', 'targets', 'settings'], within = (xs, o) => o ? xs.includes('*') || xs.includes(o) : xs.length > 0;
+S.can = (p, o) => !!S.role?.perms.includes(p) && within(S.me.outlets, o) && (!WRITE.includes(p) || within(S.role.write_outlets || ['*'], o));
 S.ids = () => S.D.ids; S.sel = () => S.q.o === 'ALL' ? S.D.ids : [S.q.o];
 S.go = (view, q = {}) => { const p = new URLSearchParams({ ...S.q, tab: '', ...q }); for (const [k, v] of [...p]) if (!v || (k === 'm' && v === 'dt')) p.delete(k); location.hash = '#/' + view + '?' + p; };
 S.link = (view, q = {}) => { const p = new URLSearchParams({ ...S.q, tab: '', ...q }); for (const [k, v] of [...p]) if (!v) p.delete(k); return '#/' + view + '?' + p; };

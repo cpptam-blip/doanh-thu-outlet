@@ -47,7 +47,8 @@ async function read(f, el, S) {
   if (f.size > 25e6) throw new Error('File lớn hơn 25 MB'); await lib('vendor/xlsx.min.js'); let wb;
   try { wb = window.XLSX.read(await f.arrayBuffer(), { type: 'array', cellFormula: false, cellHTML: false, bookVBA: false }); } catch { throw new Error('Không đọc được file này'); }
   const sc = scan(window.XLSX, wb); if (!sc) throw new Error('Không tìm thấy bảng số liệu có cột Ngày'); const outs = S.ids().filter(o => S.can('import', o)).map(o => S.D.out[o]);
-  let o = outletOf(sc.title + ' ' + f.name, outs); if (!outs.some(x => x.id === o)) o = outs.length === 1 ? outs[0].id : ''; if (S.q.o !== 'ALL' && !o) o = S.q.o;
+  let o = outletOf(sc.title + ' ' + f.name, S.ids().map(x => S.D.out[x])); if (o && !outs.some(x => x.id === o)) throw new Error(`File này là số liệu của ${S.D.out[o].name}. Bạn chỉ import được cho ${outs.map(x => x.name).join(', ')}.`);
+  if (!o && S.q.o !== 'ALL' && outs.some(x => x.id === S.q.o)) o = S.q.o;
   W = { file: f.name, sc, map: [...sc.map], o, mode: 'over', sum: sc.kind !== 'report', im: {} }; drawImp(el, S);
 }
 // ===== Xuất Excel =====

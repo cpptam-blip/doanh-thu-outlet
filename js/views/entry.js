@@ -21,7 +21,7 @@ function cal(el, S, os) {
 const inp = (id, name, v, extra = 'data-money inputmode="numeric"') => `<label class="fld">${esc(name)}<input name="${id}" value="${esc(v ?? '')}" ${extra} autocomplete="off"></label>`;
 function form(el, S, [o]) {
   const D = S.D, d = S.q.d, out = D.out[o], r = D.rec(o, d), v = r?.data || { g: {} }, O = D.ops.get(o + '|' + d) || {}, vo = S.can('view_ops', o), kd = `rev-draft-${S.email}-${o}-${d}`;
-  if (!S.can('edit', o)) { el.innerHTML = '<p class="empty">Không có quyền nhập liệu cho outlet này</p>'; return; }
+  if (!S.can('edit', o)) { el.innerHTML = '<div class="card"><p class="empty">Outlet này chỉ được xem</p><p style="text-align:center"><a class="btn" href="' + S.link('daily') + '">Xem báo cáo</a></p></div>'; return; }
   if (r?.status === 'approved') { el.innerHTML = `<div class="card"><p class="empty">Ngày này đã duyệt</p><p style="text-align:center"><a class="btn" href="${S.link('daily')}">Xem báo cáo</a></p></div>`; return; }
   if (d > todayVN()) { el.innerHTML = '<div class="card"><p class="empty">Chưa đến ngày này</p></div>'; return; }
   const G = id => money(v.g[id]), wine = out.wine_detail;
