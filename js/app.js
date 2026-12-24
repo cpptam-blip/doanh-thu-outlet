@@ -1,7 +1,7 @@
 import * as api from './api.js';
 import { Data, todayVN, period, shift } from './calc.js';
 import { esc, dmy, dm, DOWL } from './fmt.js';
-import { $, $$, paint, resetCharts, toast, initTip, busy } from './ui.js';
+import { $, $$, paint, resetCharts, toast, initTip, busy, dialog } from './ui.js';
 import overview from './views/overview.js'; import daily from './views/daily.js'; import analysis from './views/analysis.js';
 import entry from './views/entry.js'; import io from './views/io.js'; import settings from './views/settings.js';
 
@@ -45,7 +45,7 @@ function topbar() {
 let drawn = '';
 export function render() {
   parse(); resetCharts(); const same = drawn === location.hash, y = scrollY, v = VIEWS[S.view]; S.dirty = false;
-  $('#app').innerHTML = `<div class="shell"><nav class="nav" aria-label="Chính"><div class="brand"><img src="icon.svg" alt="">Doanh thu Outlet</div>${S.allowed.map(k => `<a href="${S.link(k)}" ${k === S.view ? 'aria-current="page"' : ''}>${VIEWS[k].icon}${VIEWS[k].name}</a>`).join('')}<div class="me"><b>${esc(S.me.name || S.role.name)}</b>${esc(S.email)}<br><button data-theme-t>Sáng / tối</button><button data-out>Đăng xuất</button></div></nav><main>${topbar()}<div id="view"></div><div class="mob"><span class="muted">${esc(S.email)}</span><button class="btn tiny" data-theme-t>Sáng / tối</button><button class="btn tiny" data-out>Đăng xuất</button></div></main></div>`;
+  $('#app').innerHTML = `<div class="shell"><nav class="nav" aria-label="Chính"><div class="brand"><img src="icon.svg" alt="">Doanh thu Outlet</div>${S.allowed.map(k => `<a href="${S.link(k)}" ${k === S.view ? 'aria-current="page"' : ''}>${VIEWS[k].icon}${VIEWS[k].name}</a>`).join('')}<div class="me"><b>${esc(S.me.name || S.role.name)}</b>${esc(S.email)}<br><button data-theme-t>Sáng / tối</button><button data-pw>Mật khẩu</button><button data-out>Đăng xuất</button></div></nav><main>${topbar()}<div id="view"></div><div class="mob"><span class="muted">${esc(S.email)}</span><button class="btn tiny" data-theme-t>Sáng / tối</button><button class="btn tiny" data-pw>Mật khẩu</button><button class="btn tiny" data-out>Đăng xuất</button></div></main></div>`;
   document.title = v.name + ' · Doanh thu Outlet'; v.v($('#view'), S); paint(); if (same) scrollTo(0, y); else if (drawn.split('?')[0] !== location.hash.split('?')[0]) scrollTo(0, 0); drawn = location.hash;
   const di = $('.date input'); if (di) { di.onchange = () => di.value && S.go(S.view, { ...S.q, d: di.value }); di.onclick = () => { try { di.showPicker(); } catch { } }; }
 }
@@ -57,20 +57,30 @@ document.addEventListener('click', e => {
   if (b.dataset.tbl !== undefined) { const c = b.closest('.card'), on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); $('.tbl', c).hidden = !on; $('.viz', c).hidden = on; return; }
   if (b.closest('.top')) { const t = { ...S.q }; if (b.dataset.o) t.o = b.dataset.o; else if (b.dataset.p) t.p = b.dataset.p; else if (b.dataset.m) t.m = b.dataset.m; else if (b.dataset.s) t.d = shift(S.kind, S.q.d, +b.dataset.s); else return; if (leave()) S.go(S.view, t); return; }
   if (b.dataset.themeT !== undefined) { const r = document.documentElement, n = r.dataset.theme === 'dark' ? 'light' : 'dark'; r.dataset.theme = n; try { localStorage.setItem('rev-theme', n); } catch { } return; }
+  if (b.dataset.pw !== undefined) return void password(false);
   if (b.dataset.out !== undefined && leave()) busy(b, async () => { await api.logout(); start(null); });
 });
 addEventListener('hashchange', () => S.me && render()); let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(paint, 120); });
 addEventListener('beforeunload', e => { if (S.dirty) e.preventDefault(); });
 
 function login(msg = '') {
-  $('#app').innerHTML = `<div class="center"><form class="login"><img src="icon.svg" alt=""><h1>Doanh thu Outlet</h1>${msg ? `<p class="muted">${esc(msg)}</p>` : ''}<label class="fld">Email<input type="email" name="email" required autocomplete="email" autofocus></label><button class="btn primary" style="justify-content:center">Gửi link đăng nhập</button></form></div>`;
-  $('form').onsubmit = e => { e.preventDefault(); const em = e.target.email.value.trim().toLowerCase(); busy($('button', e.target), async () => { await api.login(em); $('.login').innerHTML = `<img src="icon.svg" alt=""><h1>Kiểm tra email</h1><p>Link đăng nhập đã được gửi tới <b>${esc(em)}</b>.</p>`; }); };
+  $('#app').innerHTML = `<div class="center"><form class="login"><img src="icon.svg" alt=""><h1>Doanh thu Outlet</h1>${msg ? `<p class="muted">${esc(msg)}</p>` : ''}<label class="fld">Email<input type="email" name="email" required autocomplete="username" autofocus></label><label class="fld">Mật khẩu<input type="password" name="pw" required autocomplete="current-password"></label><button class="btn primary">Đăng nhập</button><button type="button" class="btn" data-link>Gửi link qua email</button></form></div>`;
+  const f = $('form.login'), em = () => f.email.value.trim().toLowerCase();
+  f.onsubmit = e => { e.preventDefault(); busy($('.primary', f), () => api.loginPw(em(), f.pw.value)); };
+  $('[data-link]', f).onclick = e => { if (!f.email.reportValidity()) return; const m = em(); busy(e.currentTarget, async () => { await api.login(m); f.innerHTML = `<img src="icon.svg" alt=""><h1>Kiểm tra email</h1><p>Link đăng nhập đã được gửi tới <b>${esc(m)}</b>. Hãy mở email mới nhất.</p><button type="button" class="btn" data-back>Quay lại</button>`; $('[data-back]', f).onclick = () => login(); }); };
+}
+async function password(first) {
+  for (let err = ''; ;) {
+    const r = await dialog(first ? 'Đặt mật khẩu' : 'Đổi mật khẩu', `${err ? `<p class="bad" role="alert">${esc(err)}</p>` : ''}${first ? '<p>Lần sau đăng nhập bằng mật khẩu, không cần chờ email.</p>' : ''}<input type="email" autocomplete="username" value="${esc(S.email)}" hidden><label class="fld">Mật khẩu mới (từ 8 ký tự)<input type="password" name="a" minlength="8" maxlength="72" required autocomplete="new-password"></label><label class="fld">Nhập lại mật khẩu<input type="password" name="b" required autocomplete="new-password"></label>`, { cancel: first ? 'Để sau' : 'Huỷ' });
+    if (!r) return; if (r.a !== r.b) { err = 'Hai mật khẩu chưa giống nhau.'; continue; }
+    try { await api.setPw(r.a); return toast('Đã lưu mật khẩu'); } catch (e) { err = e.message; }
+  }
 }
 async function start(email) {
-  S.email = email; if (!email) { S.me = null; return login(); }
+  S.email = email; if (!email) { S.me = null; return login(api.badLink && !start.n ? 'Link đăng nhập đã hết hạn hoặc đã được dùng.' : ''); }
   try { await S.reload(); } catch (e) { $('#app').innerHTML = `<div class="center"><div class="login"><h1>Không tải được dữ liệu</h1><p>${esc(e.message)}</p><button class="btn primary">Thử lại</button></div></div>`; $('.login button').onclick = () => start(email); return; }
   if (!S.me || !S.role) { S.me = null; $('#app').innerHTML = `<div class="center"><div class="login"><img src="icon.svg" alt=""><h1>Chưa được cấp quyền</h1><p>${esc(email)} chưa có trong danh sách người dùng. Liên hệ quản trị để được thêm.</p><button class="btn" data-out>Đăng nhập email khác</button></div></div>`; return; }
   if (!S.D.ids.length) { $('#app').innerHTML = `<div class="center"><p>Tài khoản chưa được giao outlet.</p></div>`; return; }
-  render();
+  start.n = 1; render(); if (!await api.hasPw().catch(() => true)) password(true);
 }
 initTip(); api.onAuth(e => { if (e !== S.email) start(e); }); start(await api.session());

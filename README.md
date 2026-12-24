@@ -17,4 +17,6 @@
 ## Kiểm thử
 `npm test` kiểm công thức. `tests/db.sql` rồi migration rồi `tests/db_test.sql` trên Postgres trống để kiểm phân quyền.
 
+Đăng nhập bằng mật khẩu, hoặc link qua email cho lần đầu. Dịch vụ email có sẵn của Supabase chỉ gửi 2 email mỗi giờ; khi dùng cho cả team cần cấu hình SMTP riêng.
+
 Không đưa số liệu doanh thu, email người dùng hay khoá bí mật vào kho mã này.

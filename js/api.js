@@ -1,4 +1,5 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+export const badLink = /error_code=otp_expired|error=access_denied/.test(location.hash);
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const ok = ({ data, error }) => { if (error) throw new Error(vi(error.message)); return data; };
 function vi(m) {
@@ -6,7 +7,13 @@ function vi(m) {
   if (/row-level security|permission denied/i.test(m)) return 'Bạn không có quyền thực hiện thao tác này.';
   if (/foreign key/i.test(m)) return 'Mục này đang được sử dụng nên không xoá được.';
   if (/duplicate key/i.test(m)) return 'Mục này đã tồn tại.';
-  if (/rate limit/i.test(m)) return 'Đã gửi quá nhiều email. Vui lòng thử lại sau ít phút.';
+  if (/email rate limit/i.test(m)) return 'Đã hết lượt gửi email trong giờ này. Hãy đăng nhập bằng mật khẩu hoặc thử lại sau 1 giờ.';
+  if (/rate limit|only request this after/i.test(m)) return 'Thao tác quá nhanh. Vui lòng thử lại sau 1 phút.';
+  if (/invalid login credentials/i.test(m)) return 'Email hoặc mật khẩu chưa đúng. Nếu chưa đặt mật khẩu, hãy dùng link qua email.';
+  if (/email not confirmed/i.test(m)) return 'Email chưa được xác nhận. Hãy dùng link qua email cho lần đầu.';
+  if (/different from the old/i.test(m)) return 'Mật khẩu mới phải khác mật khẩu cũ.';
+  if (/password/i.test(m) && /weak|at least|contain|pwned/i.test(m)) return 'Mật khẩu quá yếu. Hãy dùng ít nhất 8 ký tự, gồm chữ hoa, chữ thường, số và ký hiệu.';
+  if (/reauthenticat/i.test(m)) return 'Phiên đăng nhập đã cũ. Hãy đăng nhập lại rồi đặt mật khẩu.';
   return m;
 }
 async function all(t, order) { // đọc hết, mỗi lượt 1000 dòng
@@ -15,6 +22,9 @@ async function all(t, order) { // đọc hết, mỗi lượt 1000 dòng
 export const session = async () => (await sb.auth.getSession()).data.session?.user?.email?.toLowerCase() || null;
 export const onAuth = f => sb.auth.onAuthStateChange((e, s) => { if (e === 'SIGNED_IN' || e === 'SIGNED_OUT') setTimeout(() => f(s?.user?.email?.toLowerCase() || null), 0); });
 export const login = async email => ok(await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } }));
+export const loginPw = async (email, password) => ok(await sb.auth.signInWithPassword({ email, password }));
+export const hasPw = async () => !!(await sb.auth.getSession()).data.session?.user?.user_metadata?.has_pw;
+export const setPw = async password => ok(await sb.auth.updateUser({ password, data: { has_pw: true } }));
 export const logout = () => sb.auth.signOut({ scope: 'local' });
 export async function loadAll() {
   const [members, roles, outlets, daily, ops, targets, history, debts, itemMap] = await Promise.all([
