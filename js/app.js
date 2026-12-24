@@ -7,12 +7,12 @@ import entry from './views/entry.js'; import io from './views/io.js'; import set
 
 const ic = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const VIEWS = {
-  overview: { name: 'Tổng quan', icon: ic('<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z"/>'), v: overview, perm: ['view'], bar: 1 },
-  daily: { name: 'Báo cáo ngày', icon: ic('<path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3"/>'), v: daily, perm: ['view'], bar: 1 },
-  analysis: { name: 'Phân tích', icon: ic('<path d="M4 20V4M4 20h16M8 15l4-5 3 3 5-7"/>'), v: analysis, perm: ['view'], bar: 1 },
-  entry: { name: 'Nhập liệu', icon: ic('<path d="M12 20h8M15 5l4 4L8 20H4v-4z"/>'), v: entry, perm: ['edit', 'approve', 'view_debts', 'view_ops'], bar: 1 },
-  io: { name: 'Import / Export', icon: ic('<path d="M7 4v13M3 13l4 4 4-4M17 20V7M13 11l4-4 4 4"/>'), v: io, perm: ['import', 'export'] },
-  settings: { name: 'Cài đặt', icon: ic('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'), v: settings, perm: ['settings', 'targets', 'users', 'audit'] }
+  overview: { name: 'Tổng quan', short: 'Tổng quan', icon: ic('<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z"/>'), v: overview, perm: ['view'], bar: 1 },
+  daily: { name: 'Báo cáo ngày', short: 'Báo cáo', icon: ic('<path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3"/>'), v: daily, perm: ['view'], bar: 1 },
+  analysis: { name: 'Phân tích', short: 'Phân tích', icon: ic('<path d="M4 20V4M4 20h16M8 15l4-5 3 3 5-7"/>'), v: analysis, perm: ['view'], bar: 1 },
+  entry: { name: 'Nhập liệu', short: 'Nhập liệu', icon: ic('<path d="M12 20h8M15 5l4 4L8 20H4v-4z"/>'), v: entry, perm: ['edit', 'approve', 'view_debts', 'view_ops'], bar: 1 },
+  io: { name: 'Import / Export', short: 'Import', icon: ic('<path d="M7 4v13M3 13l4 4 4-4M17 20V7M13 11l4-4 4 4"/>'), v: io, perm: ['import', 'export'] },
+  settings: { name: 'Cài đặt', short: 'Cài đặt', icon: ic('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'), v: settings, perm: ['settings', 'targets', 'users', 'audit'] }
 };
 export const KINDS = { day: 'Ngày', week: 'Tuần', month: 'Tháng', quarter: 'Quý', year: 'Năm' };
 export const S = { me: null, role: null, raw: null, D: null, q: {}, view: 'overview', api };
@@ -36,7 +36,7 @@ function parse() {
 }
 function topbar() {
   const v = VIEWS[S.view], q = S.q, one = S.view === 'daily' || (S.view === 'entry' && q.tab !== 'cal' && !!q.tab), cal = S.view === 'entry' && (!q.tab || q.tab === 'cal'), kind = one ? 'day' : cal ? 'month' : q.p; S.kind = kind;
-  if (!v.bar) return `<div class="top"><h1 style="font-size:17px">${v.name}</h1></div>`;
+  if (!v.bar) return `<div class="top"><h1>${v.name}</h1></div>`;
   return `<div class="top"><div class="seg" role="group" aria-label="Outlet">${(S.D.ids.length > 1 ? `<button data-o="ALL" aria-pressed="${q.o === 'ALL'}">Tất cả</button>` : '') + S.D.ids.map(o => `<button data-o="${o}" aria-pressed="${q.o === o}"><i style="background:${esc(S.D.out[o].color)}"></i>${o}</button>`).join('')}</div>
   ${one || cal ? '' : `<div class="seg" role="group" aria-label="Kỳ">${Object.entries(KINDS).map(([k, n]) => `<button data-p="${k}" aria-pressed="${q.p === k}">${n}</button>`).join('')}</div>`}
   ${S.view === 'overview' || S.view === 'analysis' ? `<div class="seg" role="group" aria-label="Thước đo"><button data-m="dt" aria-pressed="${q.m === 'dt'}">DT++</button><button data-m="net" aria-pressed="${q.m === 'net'}">DT thuần</button></div>` : ''}
@@ -45,12 +45,13 @@ function topbar() {
 let drawn = '';
 export function render() {
   parse(); resetCharts(); const same = drawn === location.hash, y = scrollY, v = VIEWS[S.view]; S.dirty = false;
-  $('#app').innerHTML = `<div class="shell"><nav class="nav" aria-label="Chính"><div class="brand"><img src="icon.svg" alt="">Doanh thu Outlet</div>${S.allowed.map(k => `<a href="${S.link(k)}" ${k === S.view ? 'aria-current="page"' : ''}>${VIEWS[k].icon}${VIEWS[k].name}</a>`).join('')}<div class="me"><b>${esc(S.me.name || S.role.name)}</b>${esc(S.email)}<br><button data-theme-t>Sáng / tối</button><button data-pw>Mật khẩu</button><button data-out>Đăng xuất</button></div></nav><main>${topbar()}<div id="view"></div><div class="mob"><span class="muted">${esc(S.email)}</span><button class="btn tiny" data-theme-t>Sáng / tối</button><button class="btn tiny" data-pw>Mật khẩu</button><button class="btn tiny" data-out>Đăng xuất</button></div></main></div>`;
+  $('#app').innerHTML = `<div class="shell"><nav class="nav" aria-label="Chính"><div class="brand"><img src="icon.svg" alt="">Doanh thu Outlet</div>${S.allowed.map(k => `<a href="${S.link(k)}" ${k === S.view ? 'aria-current="page"' : ''}>${VIEWS[k].icon}<span class="nl">${VIEWS[k].name}</span><span class="ns">${VIEWS[k].short}</span></a>`).join('')}<details class="acc"><summary>${esc(S.me.name || S.role.name)}</summary><div class="pop"><p>${esc(S.email)}<br><span class="muted">${esc(S.role.name)}</span></p><button class="btn" data-theme-t>Đổi sáng, tối</button><button class="btn" data-pw>Đổi mật khẩu</button><button class="btn" data-out>Đăng xuất</button></div></details></nav><main>${topbar()}<div id="view"></div><div class="mob"><span class="muted">${esc(S.email)}</span><button class="btn tiny" data-theme-t>Sáng / tối</button><button class="btn tiny" data-pw>Mật khẩu</button><button class="btn tiny" data-out>Đăng xuất</button></div></main></div>`;
   document.title = v.name + ' · Doanh thu Outlet'; v.v($('#view'), S); paint(); if (same) scrollTo(0, y); else if (drawn.split('?')[0] !== location.hash.split('?')[0]) scrollTo(0, 0); drawn = location.hash;
   const di = $('.date input'); if (di) { di.onchange = () => di.value && S.go(S.view, { ...S.q, d: di.value }); di.onclick = () => { try { di.showPicker(); } catch { } }; }
 }
 const leave = () => !S.dirty || confirm('Số liệu vừa nhập chưa được lưu. Rời trang này?');
 document.addEventListener('click', e => {
+  for (const a of $$('.acc[open]')) if (!a.contains(e.target)) a.open = false;
   const b = e.target.closest('button,[data-go],a'); if (!b) return;
   if (b.matches('a[href^="#/"]') && !leave()) return e.preventDefault();
   if (b.dataset.go) { if (leave()) location.hash = b.dataset.go; return; }
@@ -61,6 +62,7 @@ document.addEventListener('click', e => {
   if (b.dataset.out !== undefined && leave()) busy(b, async () => { await api.logout(); start(null); });
 });
 addEventListener('hashchange', () => S.me && render()); let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(paint, 120); });
+addEventListener('keydown', e => { if (e.key === 'Escape') for (const a of $$('.acc[open]')) a.open = false; });
 addEventListener('beforeunload', e => { if (S.dirty) e.preventDefault(); });
 
 function login(msg = '') {

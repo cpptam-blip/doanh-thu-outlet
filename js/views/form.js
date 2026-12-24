@@ -3,24 +3,16 @@ import { GROUPS, WINES, OPS, LIMITS, computeDay, checks, gross, addDays, dow, to
 import { esc, vnd, num, pct, short, dmy, dm, DOWL } from '../fmt.js';
 import { $, $$, chip, toast, busy, dialog, bindMoney, parseMoney, money } from '../ui.js';
 import { ring } from '../charts.js';
+import { icon } from '../icons.js';
 import { TC } from './common.js';
 
-const ICON = {
-  beer: '🍺', cocktail: '🍸', mocktail: '🧃', spirit: '🥃', sparkling: '🍾', wine: '🍷', red: '🍷', white: '🥂', rose: '🌸', coffee: '☕', soft: '🥤',
-  cbeer: '🍻', crum: '🍶', cct: '🍹', food: '🍽️', souvenir: '🎁', other: '✨',
-  disc: '🏷️', foc: '🎟️', sur: '➕', vat: '🧾', svc: '🛎️', pos: '🖥️', card: '💳', trf: '🏦', cardtrf: '💳', cash: '💵', debt: '📒', exp: '🛒',
-  pax: '👥', bill: '🧾', s1: '🌅', s2: '🌇', s3: '🌙',
-  'Nắng đẹp': '☀️', 'Nhiều mây': '⛅', 'Mưa rải rác': '🌦️', 'Mưa cả ngày': '🌧️', 'Bão': '🌀',
-  staff: '🧑‍🍳', tech: '🔧', show: '🎤', complaint: '💬', incident: '🚑', goods: '📦', event: '🎉', weather: '🌤️'
-};
-const PLACE = { KALA: '🏖️', 1920: '🎷', OTR: '📻' };
-const STEPS = [['rev', 'Doanh thu', '💰'], ['tax', 'Thuế phí', '🧾'], ['pay', 'Thanh toán', '💳'], ['cus', 'Khách và ca', '👥'], ['ops', 'Vận hành', '📋']];
+const STEPS = [['rev', 'Doanh thu', 'rev'], ['tax', 'Thuế phí', 'bill'], ['pay', 'Thanh toán', 'card'], ['cus', 'Khách và ca', 'pax'], ['ops', 'Vận hành', 'ops']];
 const PARTS = [['Đồ uống', ['bev']], ['Combo', ['combo', 'cct']], ['Food và khác', ['food', 'souvenir', 'other']]];
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const MONEY = 'data-money inputmode="numeric"';
 
-const tile = (name, label, value, { icon, color = 'var(--accent)', attrs = MONEY, foot = '' } = {}) =>
-  `<label class="tile" style="--c:${color}"><span class="ico" aria-hidden="true">${icon}</span><span class="nm">${esc(label).replace('/', '/<wbr>')}</span><input name="${name}" value="${esc(value ?? '')}" ${attrs} autocomplete="off" placeholder="0"><small>${foot}</small></label>`;
+const tile = (name, label, value, { ic, color = 'var(--accent)', attrs = MONEY, foot = '' } = {}) =>
+  `<label class="tile" style="--c:${color}"><span class="ico">${ic}</span><span class="nm">${esc(label).replace('/', '/<wbr>')}</span><input name="${name}" value="${esc(value ?? '')}" ${attrs} autocomplete="off" placeholder="0"><small>${foot}</small></label>`;
 const text = (name, label, value, attrs) => `<label class="fld">${esc(label)}<input name="${name}" value="${esc(value ?? '')}" ${attrs} autocomplete="off"></label>`;
 
 export default function form(el, S, o, ST) {
@@ -32,26 +24,26 @@ export default function form(el, S, o, ST) {
   // ----- Các khối nhập -----
   const color = g => TC[g.type], G = id => money(v.g[id]);
   const revTile = g => g.id === 'wine' && wine
-    ? WINES.map(w => tile('g.' + w.id, w.name, G(w.id) || (w.id === 'red' && !v.g.red && !v.g.white && !v.g.rose ? G('wine') : ''), { icon: ICON[w.id], color: color(g), foot: was(back?.g[w.id]) })).join('')
-    : tile('g.' + g.id, g.name, G(g.id), { icon: ICON[g.id], color: color(g), foot: was(back?.g[g.id]) });
-  const plain = xs => `<div class="tiles">${xs.map(([k, l, c]) => tile(k, l, money(v[k]), { icon: ICON[k], color: c })).join('')}</div>`;
-  const sect = (id, body, side = '') => { const [, name, icon] = STEPS.find(s => s[0] === id); return `<section class="card step" id="st-${id}"><header><h2><span aria-hidden="true">${icon}</span>${name}</h2><div class="tools" id="tag-${id}">${side}</div></header>${body}</section>`; };
+    ? WINES.map(w => tile('g.' + w.id, w.name, G(w.id) || (w.id === 'red' && !v.g.red && !v.g.white && !v.g.rose ? G('wine') : ''), { ic: icon(w.id), color: color(g), foot: was(back?.g[w.id]) })).join('')
+    : tile('g.' + g.id, g.name, G(g.id), { ic: icon(g.id), color: color(g), foot: was(back?.g[g.id]) });
+  const plain = xs => `<div class="tiles">${xs.map(([k, l, c]) => tile(k, l, money(v[k]), { ic: icon(k), color: c })).join('')}</div>`;
+  const sect = (id, body, side = '') => { const [, name, ico] = STEPS.find(s => s[0] === id); return `<section class="card step" id="st-${id}"><header><h2>${icon(ico)}${name}</h2><div class="tools" id="tag-${id}">${side}</div></header>${body}</section>`; };
   const choice = x => {
     const cur = O[x.id] || x.opts[0], opts = x.opts.includes(cur) ? x.opts : [cur, ...x.opts];
-    return `<div class="ask" data-ask="${x.id}"><div class="q" id="q-${x.id}"><span aria-hidden="true">${ICON[x.id]}</span>${x.name}</div><div class="opts" role="radiogroup" aria-labelledby="q-${x.id}">${opts.map(q => `<label class="opt ${!x.neutral && x.opts.indexOf(q) >= (x.okN || 1) ? 'iss' : ''}"><input type="radio" name="o.${x.id}" value="${esc(q)}" ${q === cur ? 'checked' : ''}><span>${ICON[q] ? `<i aria-hidden="true">${ICON[q]}</i>` : ''}${esc(q)}</span></label>`).join('')}</div>${x.desc || O[x.id + '_d'] ? `<input class="more" name="o.${x.id}_d" value="${esc(O[x.id + '_d'] || '')}" maxlength="1000" placeholder="Mô tả" aria-label="Mô tả ${x.name.toLowerCase()}" autocomplete="off">` : ''}</div>`;
+    return `<div class="ask" data-ask="${x.id}"><div class="q" id="q-${x.id}">${x.name}</div><div class="opts" role="radiogroup" aria-labelledby="q-${x.id}">${opts.map(q => `<label class="opt ${!x.neutral && x.opts.indexOf(q) >= (x.okN || 1) ? 'iss' : ''}"><input type="radio" name="o.${x.id}" value="${esc(q)}" ${q === cur ? 'checked' : ''}><span>${esc(q)}</span></label>`).join('')}</div>${x.desc || O[x.id + '_d'] ? `<input class="more" name="o.${x.id}_d" value="${esc(O[x.id + '_d'] || '')}" maxlength="1000" placeholder="Mô tả" aria-label="Mô tả ${x.name.toLowerCase()}" autocomplete="off">` : ''}</div>`;
   };
   const hour = new Date(Date.now() + 7 * 36e5).getUTCHours(), hello = `Chào buổi ${hour < 11 ? 'sáng' : hour < 13 ? 'trưa' : hour < 18 ? 'chiều' : 'tối'}${S.me.name ? ', ' + S.me.name : ''}`;
 
   el.innerHTML = `<div class="ent" style="--oc:${esc(out.color)}"><form id="f" novalidate>
-  <div class="ban"><span class="deco" aria-hidden="true">${PLACE[o] || '📈'}</span><div class="tools"><span class="pill">${esc(hello)}</span>${streak > 1 ? `<span class="pill">🔥 ${streak} ngày liên tiếp</span>` : ''}${`<span class="pill st">${esc(r ? ST[r.status][0] : 'Chưa nhập')}</span>`}</div>
+  <div class="ban"><div class="tools"><span class="pill">${esc(hello)}</span>${streak > 1 ? `<span class="pill">${icon('streak')}${streak} ngày liên tiếp</span>` : ''}${`<span class="pill st">${esc(r ? ST[r.status][0] : 'Chưa nhập')}</span>`}</div>
     <h2>${esc(out.name)}</h2><p>${DOWL[dow(d)]}, ${dmy(d)}</p>
     <div class="live"><div><span>DT++</span><b id="big">0 ₫</b></div><p id="cheer"></p></div>
-    ${target ? `<div class="road"><i id="bar"></i></div><div class="goal"><span id="gone"></span><span>Mục tiêu ${short(target)}</span></div>` : ''}</div>
-  <nav class="steps" aria-label="Các phần">${steps.map(([k, l, i]) => `<button type="button" data-step="${k}"><span aria-hidden="true">${i}</span>${l}</button>`).join('')}</nav>
+    ${target ? `<div class="road"><i id="bar"></i><u></u><u></u></div><div class="goal"><span id="gone"></span><span>Mục tiêu ${short(target)}</span></div>` : ''}</div>
+  <nav class="steps" aria-label="Các phần">${steps.map(([k, l, i]) => `<button type="button" data-step="${k}">${icon(i)}${l}<span class="ok1">${icon('done')}</span></button>`).join('')}</nav>
   ${sect('rev', PARTS.map(([t, ty]) => `<h3>${t}</h3><div class="tiles">${GROUPS.filter(g => ty.includes(g.type)).map(revTile).join('')}</div>`).join(''))}
   ${sect('tax', plain([['disc', 'Giảm giá', '#c02b2b'], ['foc', 'FOC', '#c02b2b'], ['sur', 'Phụ thu', '#17803d'], ['vat', 'VAT', '#2b5f9e'], ['svc', 'Phí dịch vụ POS', '#2b5f9e'], ['pos', 'DT++ POS', '#6a4ce2']]))}
   ${sect('pay', plain([['card', 'Thẻ', '#2b5f9e'], ['trf', 'Chuyển khoản', '#2b5f9e'], ...(v.cardtrf ? [['cardtrf', 'Thẻ/CK', '#2b5f9e']] : []), ['cash', 'Tiền mặt', '#17803d'], ['debt', 'Công nợ', '#b45309'], ['exp', 'Chi', '#b45309']]))}
-  ${sect('cus', `<div class="tiles">${[['pax', 'Pax'], ['bill', 'Bill']].map(([k, l]) => tile(k, l, money(v[k]), { icon: ICON[k], color: '#0f9d94', foot: back?.[k] ? 'Tuần trước ' + num(back[k]) : '' })).join('')}${[['s1', '% Sáng', '#f2a600'], ['s2', '% Chiều', '#f47230'], ['s3', '% Tối', '#6a4ce2']].map(([k, l, c]) => tile(k, l, v[k], { icon: ICON[k], color: c, attrs: 'type="number" min="0" max="100" step="any" inputmode="decimal"' })).join('')}</div><div class="shift" aria-hidden="true"><i style="background:#f2a600"></i><i style="background:#f47230"></i><i style="background:#6a4ce2"></i></div>`)}
+  ${sect('cus', `<div class="tiles">${[['pax', 'Pax'], ['bill', 'Bill']].map(([k, l]) => tile(k, l, money(v[k]), { ic: icon(k), color: '#0f9d94', foot: back?.[k] ? 'Tuần trước ' + num(back[k]) : '' })).join('')}${[['s1', '% Sáng', '#f2a600'], ['s2', '% Chiều', '#f47230'], ['s3', '% Tối', '#6a4ce2']].map(([k, l, c]) => tile(k, l, v[k], { ic: icon(k), color: c, attrs: 'type="number" min="0" max="100" step="any" inputmode="decimal"' })).join('')}</div><div class="shift" aria-hidden="true"><i style="background:#f2a600"></i><i style="background:#f47230"></i><i style="background:#6a4ce2"></i></div>`)}
   ${vo ? sect('ops', `<div class="asks">${OPS.map(choice).join('')}</div>
     <label class="fld w">Diễn biến trong ngày<textarea name="o.note" rows="3" maxlength="3000">${esc(O.note || '')}</textarea></label>
     <label class="fld w">Đề xuất khẩn<textarea name="o.urgent" rows="2" maxlength="2000">${esc(O.urgent || '')}</textarea></label>
@@ -78,12 +70,12 @@ export default function form(el, S, o, ST) {
     const go = t => { const p = Math.min(1, (t - t0) / 350); shown = Math.round(from + (to - from) * (1 - (1 - p) ** 3)); b.textContent = vnd(shown); if (p < 1 && b.isConnected) raf = requestAnimationFrame(go); }; raf = requestAnimationFrame(go);
   };
   const diff = (e, x, lim) => { e.textContent = x == null ? '–' : x === 0 ? '0 ₫' : (x > 0 ? '+' : '') + vnd(x); e.className = x != null && Math.abs(x) > lim ? 'down' : ''; };
-  const cheer = p => p == null ? '' : p >= 1.2 ? 'Bùng nổ! Vượt xa mục tiêu ngày 🚀' : p >= 1 ? 'Đạt mục tiêu ngày rồi! 🎉' : p >= .8 ? 'Sắp chạm mục tiêu 💪' : p >= .5 ? 'Đã qua nửa đường 👏' : p > 0 ? 'Khởi đầu tốt, nhập tiếp nào ✨' : 'Bắt đầu nhập số thôi 🙌';
+  const cheer = p => p == null ? '' : p >= 1.2 ? 'Bùng nổ! Vượt xa mục tiêu ngày' : p >= 1 ? 'Đạt mục tiêu ngày rồi!' : p >= .8 ? 'Sắp chạm mục tiêu' : p >= .5 ? 'Đã qua nửa đường' : p > 0 ? 'Khởi đầu tốt, nhập tiếp nào' : 'Bắt đầu nhập số thôi';
   const calc = () => {
     const { data, ops } = read(), x = computeDay(data, out), has = x.gross > 0, p = target ? x.dt / target : null, dp = data.pos ? data.pos - x.calc : null, dt = x.pay ? x.pay - x.dt : null;
     const ca = n(data.s1) + n(data.s2) + n(data.s3), payOk = has && dt != null && Math.abs(dt) <= L.pay, caOk = !ca || Math.abs(ca - 100) < .01;
     q$('#xg').textContent = vnd(x.gross); q$('#xd').textContent = vnd(x.dt); diff(q$('#xp'), dp, L.pos); diff(q$('#xt'), dt, L.pay); q$('#xm').textContent = pct(p);
-    roll(x.dt); q$('#cheer').textContent = cheer(p ?? (has ? null : 0)); q$('#ring').innerHTML = target ? ring(p, { text: pct(p, p >= 1 ? 0 : 1), sub: 'mục tiêu' }) : '';
+    roll(x.dt); q$('#cheer').textContent = cheer(p ?? (has ? null : 0)); q$('#ring').innerHTML = target ? ring(p, { size: 132, text: pct(p, p >= 1 ? 0 : 1), sub: 'mục tiêu' }) : '';
     if (target) { q$('#bar').style.width = Math.min(100, p * 100) + '%'; q$('#gone').textContent = p >= 1 ? `Vượt ${short(x.dt - target)}` : `Còn ${short(target - x.dt)}`; }
     for (const i of $$('.tile input', f)) { const t = i.closest('.tile'), val = i.dataset.money !== undefined ? parseMoney(i.value) : Number(i.value); t.classList.toggle('on', val > 0); if (i.name.startsWith('g.')) t.style.setProperty('--p', has && val > 0 ? Math.min(100, val / x.gross * 100) + '%' : '0%'); }
     q$('#tag-rev').innerHTML = has ? chip(short(x.gross), 'info') : ''; q$('#tag-tax').innerHTML = dp == null ? '' : Math.abs(dp) <= L.pos ? chip('Khớp POS', 'good') : chip('Lệch POS ' + short(dp), 'warn');
@@ -92,7 +84,7 @@ export default function form(el, S, o, ST) {
     q$('.shift').hidden = !ca; $$('.shift i', el).forEach((e, i) => { e.style.width = ca ? n(data['s' + (i + 1)]) / Math.max(100, ca) * 100 + '%' : '0'; });
     if (vo) { for (const a of OPS) { const m = $(`[data-ask="${a.id}"] .more`, el); if (m) m.hidden = ops[a.id] === a.opts[0] && !m.value; } q$('#urg').hidden = !ops.urgent; }
     const done = { rev: has, tax: x.vat > 0, pay: payOk, cus: x.pax > 0 && x.bill > 0 && caOk, ops: !!ops.note };
-    for (const b of $$('[data-step]', el)) { b.classList.toggle('ok', done[b.dataset.step]); b.setAttribute('aria-label', STEPS.find(s => s[0] === b.dataset.step)[1] + (done[b.dataset.step] ? ', đã xong' : '')); }
+    for (const b of $$('[data-step]', el)) { b.classList.toggle('ok', !!done[b.dataset.step]); b.setAttribute('aria-label', STEPS.find(s => s[0] === b.dataset.step)[1] + (done[b.dataset.step] ? ', đã xong' : '')); }
     q$('#ck').innerHTML = steps.map(([k, l]) => `<li class="${done[k] ? 'ok' : ''}">${l}</li>`).join('');
   };
   const store = () => { S.dirty = true; try { localStorage.setItem(kd, JSON.stringify(fields().map(i => [i.name, i.value]))); } catch { } };
@@ -126,6 +118,6 @@ async function party(S, o, d, target) {
   for (let k = d.slice(0, 8) + '01'; k < today; k = addDays(k, 1)) if (!D.calc(o, k) && k !== d) { miss = k; break; }
   for (let k = d; D.calc(o, k); k = addDays(k, -1)) streak++;
   const cs = ['#f2a600', '#f47230', '#00b894', '#257de0', '#ee7fac', '#6a4ce2'], paper = calm() ? '' : `<div class="confetti" aria-hidden="true">${Array.from({ length: p >= 1 ? 70 : 36 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${cs[i % 6]};animation-delay:${(Math.random() * .7).toFixed(2)}s;animation-duration:${(1.8 + Math.random() * 1.4).toFixed(2)}s"></i>`).join('')}</div>`;
-  const a = await dialog(p >= 1 ? 'Chốt số xong, đạt mục tiêu ngày!' : 'Chốt số xong!', `${paper}<div class="won"><span aria-hidden="true">${p >= 1 ? '🏆' : '🎉'}</span><b>${vnd(x.dt)}</b><div class="tools">${p == null ? '' : chip(pct(p) + ' mục tiêu', p >= 1 ? 'good' : 'info')}${chip(num(x.pax) + ' khách')}${streak > 1 ? chip(`🔥 ${streak} ngày liên tiếp`, 'warn') : ''}</div></div>`, { ok: miss ? `Nhập tiếp ngày ${dm(miss)}` : 'Xem báo cáo', cancel: miss ? 'Xem báo cáo' : 'Đóng' });
+  const a = await dialog(p >= 1 ? 'Chốt số xong, đạt mục tiêu ngày!' : 'Chốt số xong!', `${paper}<div class="won"><span aria-hidden="true">${icon(p >= 1 ? 'goal' : 'party')}</span><b>${vnd(x.dt)}</b><div class="tools">${p == null ? '' : chip(pct(p) + ' mục tiêu', p >= 1 ? 'good' : 'info')}${chip(num(x.pax) + ' khách')}${streak > 1 ? chip(`${streak} ngày liên tiếp`, 'warn') : ''}</div></div>`, { ok: miss ? `Nhập tiếp ngày ${dm(miss)}` : 'Xem báo cáo', cancel: miss ? 'Xem báo cáo' : 'Đóng' });
   return a && miss ? miss : null;
 }

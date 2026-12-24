@@ -15,7 +15,7 @@ export function ctx(S, os = S.sel(), kind = S.kind, d = S.q.d, m = S.q.m) {
 export const forecastAll = (c, os = c.os) => { let s = 0; for (const o of os) { if (!c.asof[o]) return null; const f = c.D.forecast(o, c.kind, c.P.from, c.P.to, c.asof[o], c.key); if (f === null) return null; s += f; } return s; };
 export function delta(cmp, key, label) {
   if (!cmp) return ''; const a = cmp.cur[key], b = cmp.base[key]; if (a == null || !(b > 0)) return ''; const r = a / b - 1, up = r >= 0;
-  return `<span class="delta"><b class="${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${pct(Math.abs(r))}</b> ${label}${cmp.base.isEst ? ' ' + chip('Ước tính') : ''}</span>`;
+  return `<span class="delta"><b class="${up ? 'up' : 'down'}">${up ? '+' : '−'}${pct(Math.abs(r))}</b> ${label}${cmp.base.isEst ? ' ' + chip('Ước tính') : ''}</span>`;
 }
 export function buckets(kind, d) {
   const P = period(kind, d), ds = range(P.from, P.to);
