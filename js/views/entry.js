@@ -1,7 +1,7 @@
-import { GROUPS, WINES, OPS, computeDay, checks, gross, period, range, dow, todayVN, n } from '../calc.js';
-import { esc, vnd, num, pct, short, dm, dmy, DOW } from '../fmt.js';
+import { computeDay, gross, period, range, dow, todayVN } from '../calc.js';
+import { esc, vnd, num, short, dmy, DOW } from '../fmt.js';
 import { $, $$, card, chip, toast, busy, dialog, bindMoney, parseMoney, money } from '../ui.js';
-import { urgents } from './overview.js';
+import { urgents } from './overview.js'; import dayForm from './form.js';
 const TABS = { cal: 'Lịch tháng', form: 'Nhập ngày', debt: 'Công nợ', urgent: 'Đề xuất khẩn' };
 export default function (el, S) {
   const os = S.sel(), show = { cal: true, form: os.some(o => S.can('edit', o)), debt: S.can('view_debts'), urgent: S.can('view_ops') }, tab = show[S.q.tab] ? S.q.tab : 'cal';
@@ -20,37 +20,11 @@ function cal(el, S, os) {
 }
 const inp = (id, name, v, extra = 'data-money inputmode="numeric"') => `<label class="fld">${esc(name)}<input name="${id}" value="${esc(v ?? '')}" ${extra} autocomplete="off"></label>`;
 function form(el, S, [o]) {
-  const D = S.D, d = S.q.d, out = D.out[o], r = D.rec(o, d), v = r?.data || { g: {} }, O = D.ops.get(o + '|' + d) || {}, vo = S.can('view_ops', o), kd = `rev-draft-${S.email}-${o}-${d}`;
+  const d = S.q.d, r = S.D.rec(o, d);
   if (!S.can('edit', o)) { el.innerHTML = '<div class="card"><p class="empty">Outlet này chỉ được xem</p><p style="text-align:center"><a class="btn" href="' + S.link('daily') + '">Xem báo cáo</a></p></div>'; return; }
   if (r?.status === 'approved') { el.innerHTML = `<div class="card"><p class="empty">Ngày này đã duyệt</p><p style="text-align:center"><a class="btn" href="${S.link('daily')}">Xem báo cáo</a></p></div>`; return; }
   if (d > todayVN()) { el.innerHTML = '<div class="card"><p class="empty">Chưa đến ngày này</p></div>'; return; }
-  const G = id => money(v.g[id]), wine = out.wine_detail;
-  el.innerHTML = `<form class="card" id="f" novalidate><header><h2>${esc(out.name)} · ${dmy(d)}</h2><div class="tools">${chip(...(r ? ST[r.status] : ['Chưa nhập', 'warn']))}</div></header>
-  <fieldset><legend>Doanh thu</legend><div class="form">${GROUPS.map(g => g.id === 'wine' && wine ? WINES.map(w => inp('g.' + w.id, w.name, G(w.id) || (w.id === 'red' && !v.g.red && !v.g.white && !v.g.rose ? G('wine') : ''))).join('') : inp('g.' + g.id, g.name, G(g.id))).join('')}</div></fieldset>
-  <fieldset><legend>Điều chỉnh và thuế phí</legend><div class="form">${[['disc', 'Giảm giá'], ['foc', 'FOC'], ['sur', 'Phụ thu'], ['vat', 'VAT'], ['svc', 'Phí dịch vụ POS'], ['pos', 'DT++ POS']].map(([k, l]) => inp(k, l, money(v[k]))).join('')}</div></fieldset>
-  <fieldset><legend>Thanh toán</legend><div class="form">${[['card', 'Thẻ'], ['trf', 'Chuyển khoản'], ...(v.cardtrf ? [['cardtrf', 'Thẻ/CK']] : []), ['cash', 'Tiền mặt'], ['debt', 'Công nợ'], ['exp', 'Chi']].map(([k, l]) => inp(k, l, money(v[k]))).join('')}</div></fieldset>
-  <fieldset><legend>Khách và ca</legend><div class="form">${inp('pax', 'Pax', money(v.pax))}${inp('bill', 'Bill', money(v.bill))}${[['s1', '% Sáng'], ['s2', '% Chiều'], ['s3', '% Tối']].map(([k, l]) => inp(k, l, v[k], 'type="number" min="0" max="100" step="any" inputmode="decimal"')).join('')}</div></fieldset>
-  ${vo ? `<fieldset><legend>Vận hành</legend><div class="form">${OPS.map(x => `<label class="fld">${x.name}<select name="o.${x.id}">${(O[x.id] && !x.opts.includes(O[x.id]) ? [O[x.id], ...x.opts] : x.opts).map(q => `<option ${q === O[x.id] ? 'selected' : ''}>${esc(q)}</option>`).join('')}</select></label>${x.desc || O[x.id + '_d'] ? inp('o.' + x.id + '_d', 'Mô tả ' + x.name.toLowerCase(), O[x.id + '_d'], 'maxlength="1000"') : ''}`).join('')}
-  <label class="fld w">Diễn biến trong ngày<textarea name="o.note" rows="3" maxlength="3000">${esc(O.note || '')}</textarea></label><label class="fld w">Đề xuất khẩn<textarea name="o.urgent" rows="2" maxlength="2000">${esc(O.urgent || '')}</textarea></label>${inp('o.owner', 'Người phụ trách', O.owner, 'maxlength="100"')}${inp('o.due', 'Hạn xử lý', O.due, 'type="date"')}<label class="fld">Trạng thái xử lý<select name="o.ustatus">${['Mở', 'Đang xử lý', 'Hoàn thành'].map(q => `<option ${q === O.ustatus ? 'selected' : ''}>${q}</option>`).join('')}</select></label></div></fieldset>` : ''}</form>
-  <div class="sum"><div><span>Tổng DT</span><b id="xg"></b></div><div><span>DT++</span><b id="xd"></b></div><div><span>Lệch POS</span><b id="xp"></b></div><div><span>Lệch thanh toán</span><b id="xt"></b></div><div><span>% mục tiêu</span><b id="xm"></b></div><div class="act"><button class="btn" data-sv="draft">Lưu nháp</button><button class="btn primary" data-sv="entered">Chốt số</button></div></div>`;
-  const f = $('#f', el), read = () => {
-    const q = { g: {} }, op = {}; let bad = false;
-    for (const i of f.elements) { if (!i.name) continue; if (i.name.startsWith('o.')) { const s = i.value.trim(); if (s) op[i.name.slice(2)] = s; continue; } const x = i.dataset.money !== undefined ? parseMoney(i.value) : i.value === '' ? null : Number(i.value); if (Number.isNaN(x) || x < 0) { bad = true; continue; } if (x) (i.name.startsWith('g.') ? q.g : q)[i.name.replace('g.', '')] = x; }
-    if (wine) { const w = WINES.reduce((s, x) => s + n(q.g[x.id]), 0); if (w) q.g.wine = w; } if (!op.urgent) for (const k of ['owner', 'due', 'ustatus']) delete op[k]; if (vo && O.event_d && !op.event_d) delete op.event_d; return { data: q, ops: op, bad };
-  };
-  const diff = (e, x, lim) => { e.textContent = x == null ? '–' : x === 0 ? '0 ₫' : (x > 0 ? '+' : '') + vnd(x); e.className = x != null && Math.abs(x) > lim ? 'down' : ''; };
-  const calc = () => { const { data } = read(), x = computeDay(data, out), t = D.target(o, d); $('#xg', el).textContent = vnd(x.gross); $('#xd', el).textContent = vnd(x.dt); diff($('#xp', el), data.pos ? data.pos - x.calc : null, 10); diff($('#xt', el), x.pay ? x.pay - x.dt : null, 1000); $('#xm', el).textContent = pct(t ? x.dt / t : null); };
-  const store = () => { S.dirty = true; try { localStorage.setItem(kd, JSON.stringify([...f.elements].filter(i => i.name).map(i => [i.name, i.value]))); } catch { } };
-  bindMoney(f, calc); f.addEventListener('input', () => { calc(); store(); }); f.onsubmit = e => e.preventDefault();
-  let sv; try { sv = JSON.parse(localStorage.getItem(kd)); } catch { } if (sv?.length) { for (const [k, x] of sv) if (f.elements[k]) f.elements[k].value = x; S.dirty = true; toast('Đã khôi phục bản đang nhập dở'); const b = document.createElement('button'); b.className = 'btn tiny'; b.type = 'button'; b.textContent = 'Bỏ bản nhập dở'; b.onclick = () => { localStorage.removeItem(kd); S.dirty = false; S.refresh(); }; $('.tools', f).append(b); }
-  calc();
-  f.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); const xs = [...f.elements].filter(i => i.name); xs[xs.indexOf(e.target) + 1]?.focus(); } });
-  for (const b of $$('[data-sv]', el)) b.onclick = async () => {
-    const { data, ops, bad } = read(), st = b.dataset.sv; if (bad) return toast('Có ô nhập chưa đúng', true); if (st === 'entered' && !gross(data.g)) return toast('Chưa có doanh thu', true);
-    if (r?.data.reason && st === 'draft') data.reason = r.data.reason;
-    if (st === 'entered') { const k = checks({ data }, out, { taAvg: D.taAvg(o, d), ops: vo ? ops : null }), L = [...k.err, ...k.warn]; if (L.length) { const a = await dialog('Kiểm tra trước khi chốt', `<div class="tools">${k.err.map(x => chip(x, 'bad')).join('')}${k.warn.map(x => chip(x, 'warn')).join('')}</div><label class="fld">Lý do<textarea name="reason" rows="2" required maxlength="500">${esc(r?.data.reason || '')}</textarea></label>`, { ok: 'Vẫn chốt', cancel: 'Quay lại sửa' }); if (!a) return; data.reason = a.reason.trim(); } }
-    busy(b, async () => { await S.api.saveDays([{ o, d, status: st, data, ops: vo ? ops : null, v: r ? r.v : null }]); localStorage.removeItem(kd); S.dirty = false; toast(st === 'draft' ? 'Đã lưu nháp' : 'Đã chốt số'); await S.reload(); S.go(st === 'draft' ? 'entry' : 'daily', { o, d, tab: st === 'draft' ? 'form' : '' }); if (st === 'draft') S.refresh(); });
-  };
+  dayForm(el, S, o, ST);
 }
 const left = b => b.amount - b.payments.reduce((s, p) => s + p.amount, 0);
 function debt(el, S, os) {
