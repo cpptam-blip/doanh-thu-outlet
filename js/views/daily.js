@@ -1,7 +1,7 @@
 import { ctx, delta, mixBars, mk, caBar, caTable, sName, sColor } from './common.js';
 import { gross, n, hasHours, hourAt, shiftAt, OUT, shiftsOf, GROUPS, WINES, OPS, range, period, daysIn, ymOf, addDays } from '../calc.js';
 import { esc, vnd, num, pct, dec, short, dmy, DOWL } from '../fmt.js';
-import { chart, chip, card, lib, busy, download, $, $$, toast } from '../ui.js';
+import { chart, paint, chip, card, lib, busy, download, $, $$, toast } from '../ui.js';
 import { columns, ring } from '../charts.js';
 import { dow } from '../calc.js';
 
@@ -57,6 +57,13 @@ async function fillItems(el, S, os, d) {
     }
   }
 }
+// Ảnh luôn xuất theo khổ máy tính (rộng 794px), không phụ thuộc cỡ cửa sổ, để bảng không bị cắt
+async function asDesktop(fn) {
+  const M = [...document.styleSheets].flatMap(s => [...s.cssRules]).filter(r => r.media && /max-width/.test(r.media.mediaText)).map(r => [r.media, r.media.mediaText]), root = document.documentElement, y = scrollY, cover = document.createElement('div');
+  cover.className = 'shotcover'; cover.textContent = 'Đang tạo ảnh…'; document.body.append(cover);
+  try { for (const [m] of M) m.mediaText = 'not all'; root.classList.add('shot'); paint(); await document.fonts.ready; await fn(); }
+  finally { for (const [m, t] of M) m.mediaText = t; root.classList.remove('shot'); paint(); scrollTo(0, y); cover.remove(); }
+}
 export default function (el, S) {
   const os = S.sel(), d = S.q.d, all = os.length > 1, r = !all && S.D.rec(os[0], d), ok = r && S.D.counted(r), k = ok && S.can('view_draft', os[0]) && S.D.check(os[0], d);
   el.innerHTML = `<div class="tools noprint" style="justify-content:flex-end;margin-bottom:14px">${k ? [...k.err.map(x => chip(x, 'bad')), ...k.warn.map(x => chip(x, 'warn'))].join('') : ''}${ok && r.status === 'entered' && S.can('approve', os[0]) ? '<button class="btn" data-ap="approved">Duyệt</button>' : ''}${ok && r.status === 'approved' && S.can('approve', os[0]) ? '<button class="btn" data-ap="entered">Mở khoá</button>' : ''}${!all && S.can('edit', os[0]) && r?.status !== 'approved' ? `<a class="btn" href="${S.link('entry', { tab: 'form' })}">Nhập / sửa</a>` : ''}${S.can('export') ? '<button class="btn" data-png>Ảnh PNG</button><button class="btn primary" data-pdf>In / PDF</button>' : ''}</div>` + sheet(S, os, d) + (all ? os.map(o => sheet(S, [o], d)).join('') : '');
@@ -65,5 +72,5 @@ export default function (el, S) {
   on('[data-ap]', async b => { await S.api.setStatus(os[0], [d], b.dataset.ap); toast(b.dataset.ap === 'approved' ? 'Đã duyệt' : 'Đã mở khoá'); await S.refresh(); });
   const fit = () => { for (const s of $$('.sheet', el)) s.style.setProperty('--pz', innerWidth > 820 ? Math.min(1, 1015 / (s.scrollHeight - 60) * (734 / 726)).toFixed(3) : $('.tops', s) ? .62 : .86); }; onbeforeprint = fit;
   on('[data-pdf]', () => { const t = document.title; document.title = `Bao_cao_ngay_${all ? 'TONG_HOP' : os[0]}_${d}`; print(); document.title = t; });
-  on('[data-png]', async () => { if (!$('.sheet[data-name]', el)) throw new Error('Chưa có số liệu'); await lib('vendor/html-to-image.js'); for (const s of $$('.sheet[data-name]', el)) { const b = await window.htmlToImage.toBlob(s, { pixelRatio: 2, backgroundColor: '#fff', style: { margin: '0', border: '0' } }); download(b, `Bao_cao_ngay_${s.dataset.name}_${d}.png`); } });
+  on('[data-png]', async () => { if (!$('.sheet[data-name]', el)) throw new Error('Chưa có số liệu'); await lib('vendor/html-to-image.js'); await asDesktop(async () => { for (const s of $$('.sheet[data-name]', el)) { const b = await window.htmlToImage.toBlob(s, { pixelRatio: 2, backgroundColor: '#fff', style: { margin: '0', border: '0' } }); download(b, `Bao_cao_ngay_${s.dataset.name}_${d}.png`); } }); });
 }
