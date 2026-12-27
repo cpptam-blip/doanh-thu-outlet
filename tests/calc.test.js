@@ -27,4 +27,20 @@ const e = D.agg(['A'], Array.from({ length: 31 }, (_, i) => '2026-12-' + String(
 const D2 = new Data({ outlets: [incl], daily: [day('2026-12-01', 1050000, 1)], history: [{ o: 'A', ym: '2026-12', net: 31e6, pax: 310 }] }), m = D2.months('A', '2026')[11];
 assert.equal(m.base.net, 31e6); near(m.act.net, 1e6); // ước tính cả tháng và thực đạt tách riêng
 assert.equal(D2.agg(['A'], ['2026-12-01', '2026-12-02']).nEst, 0); // tháng có số thật thì không cộng thêm ước tính
+// Ca làm việc
+import { shiftAt } from '../js/calc.js';
+import { build, merge, toMin } from '../js/importer.js';
+const CA = [{ id: 'd1', name: 'Ca ngày', from: 300, to: 1020 }, { id: 'd2', name: 'Ca tối', from: 1020, to: 1320 }, { id: 'd3', name: 'Ca khuya', from: 1320, to: 1740 }], oc = { ...incl, id: 'KALA', name: 'KALÀ', shifts: CA };
+assert.deepEqual([299, 0, 300, 1019, 1020, 1320].map(m => shiftAt(oc, m).id), ['d3', 'd3', 'd1', 'd1', 'd2', 'd3']);
+assert.equal(toMin('27/12/2026 01:30'), 90); assert.equal(toMin('9:05 PM'), 1265); assert.equal(toMin(46383.75), 1080); assert.equal(toMin('27/12/2026'), null);
+const sc = rows => ({ kind: 'daily', map: ['date', 'time', 'billno', 'pos', 'pax'], rows }), imp = (rows, x) => build(sc(rows), { outlet: 'KALA', outs: [oc], ...x });
+let b = imp([['20/12/2026', '01:00', 'H0', 500, 1], ['20/12/2026', '16:00', 'H1', 1000, 2], ['20/12/2026', '21:00', 'H2', 3000, 4], ['21/12/2026', '02:15', 'H3', 2000, 3], ['21/12/2026', '18:00', 'H4', 700, 1]]);
+assert.deepEqual(b.recs.map(r => r.d), ['2026-12-19', '2026-12-20', '2026-12-21']); assert.ok(b.recs[0].part); assert.ok(!b.recs[1].part); assert.equal(b.recs[2].notes.length, 1);
+assert.deepEqual(b.recs[1].data, { g: {}, pos: 6000, pax: 9, bill: 3, c_d1: 1000, cp_d1: 2, cb_d1: 1, c_d2: 3000, cp_d2: 4, cb_d2: 1, c_d3: 2000, cp_d3: 3, cb_d3: 1 });
+assert.equal(imp([['20/12/2026', '01:00', 'H0', 500, 1]], { roll: false }).recs[0].d, '2026-12-20');
+b = build({ kind: 'daily', map: ['date', 'beer'], rows: [['2026-12-20 00:00:00', 5]] }, { outlet: 'KALA', outs: [oc] }); assert.equal(b.recs[0].d, '2026-12-20'); assert.ok(!b.timed);
+b = build({ kind: 'daily', map: ['date', 'shift', 'pos'], rows: [['20/12/2026', 'Tối', 5], ['20/12/2026', 'Ca khuya', 7], ['20/12/2026', 'X', 7]] }, { outlet: 'KALA', outs: [oc] }); assert.equal(b.recs[0].data.c_d2, 5); assert.equal(b.errors.length, 1);
+const mg = merge({ data: { g: { beer: 9 }, vat: 1, c_d1: 5, cp_d1: 1 } }, null, { data: { g: {}, pos: 7, c_d2: 7 }, ops: {} }, 'over').data; assert.deepEqual(mg, { g: { beer: 9 }, vat: 1, pos: 7, c_d2: 7 });
+const cd = (d, x) => ({ o: 'KALA', d, status: 'entered', data: { g: { beer: 1000 }, pos: 1000, pax: 4, bill: 2, ...x } }), DC = new Data({ outlets: [oc], daily: [cd('2027-01-01', { c_d2: 400, c_d3: 600, cp_d3: 3, cb_d3: 1 }), cd('2027-01-02', { c_d2: 900 }), cd('2027-01-03', {})] }), ac = DC.agg(['KALA'], ['2027-01-01', '2027-01-02', '2027-01-03']);
+assert.equal(ac.caN, 2); assert.equal(ac.caDt, 1900); const sr = DC.shiftRows('KALA', ac); assert.deepEqual(sr.map(r => r.dt), [0, 1300, 600]); assert.equal(sr[2].perPax, 200); assert.equal(sr[1].perPax, null);
 console.log('calc: ok');

@@ -1,13 +1,13 @@
-import { ctx, delta, buckets, PREV, TC, mk } from './common.js';
-import { range, prevDate, lastYear, dow, addDays, TYPES, GROUPS, OPS, todayVN, n } from '../calc.js';
+import { ctx, delta, buckets, PREV, TC, mk, sColor, sName, caTable } from './common.js';
+import { range, prevDate, lastYear, dow, addDays, TYPES, GROUPS, OPS, todayVN, n, hours } from '../calc.js';
 import { esc, short, vnd, num, pct, dec, dm, dmy, DOW } from '../fmt.js';
 import { card, chart, table, legend, chip } from '../ui.js';
 import { columns, stack } from '../charts.js';
-const TABS = { rev: 'Doanh thu', mix: 'Sản phẩm', cond: 'Thời tiết & sự kiện', fin: 'Giảm giá & thanh toán', ops: 'Vận hành' };
+const TABS = { rev: 'Doanh thu', shift: 'Theo ca', mix: 'Sản phẩm', cond: 'Thời tiết & sự kiện', fin: 'Giảm giá & thanh toán', ops: 'Vận hành' };
 const none = '<p class="empty">Chưa có số liệu</p>';
 export default function (el, S) {
   const tabs = Object.entries(TABS).filter(([k]) => (k !== 'cond' && k !== 'ops') || S.sel().every(o => S.can('view_ops', o))), tab = tabs.some(t => t[0] === S.q.tab) ? S.q.tab : 'rev', c = ctx(S);
-  el.innerHTML = `<nav class="tabs" aria-label="Phân tích">${tabs.map(([k, v]) => `<a href="${S.link('analysis', { tab: k })}" ${k === tab ? 'aria-current="page"' : ''}>${v}</a>`).join('')}</nav><div class="grid">${({ rev, mix, cond, fin, ops })[tab](S, c)}</div>`;
+  el.innerHTML = `<nav class="tabs" aria-label="Phân tích">${tabs.map(([k, v]) => `<a href="${S.link('analysis', { tab: k })}" ${k === tab ? 'aria-current="page"' : ''}>${v}</a>`).join('')}</nav><div class="grid">${({ rev, shift, mix, cond, fin, ops })[tab](S, c)}</div>`;
 }
 const sg = v => v == null ? '–' : `<span class="${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '+' : ''}${short(v)}</span>`, sp = v => v == null || !isFinite(v) ? '–' : `<span class="${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '+' : ''}${pct(v)}</span>`;
 function rev(S, c) {
@@ -24,6 +24,16 @@ function rev(S, c) {
   h += `<div class="s6">${card('% mục tiêu theo thứ', W.length ? `<div class="scroll"><table class="heat"><thead><tr><th class="l">Tuần</th>${DOW.map(d => `<th style="text-align:center">${d}</th>`).join('')}</tr></thead><tbody>${W.map(r => `<tr><td class="l">${dm(r.w)}</td>${r.x.map((x, i) => x ? `<td style="background:${col(x.p)}" data-t="${esc(`${DOW[i]} ${dmy(addDays(r.w, i))}\nDT++|${short(x.v)}\nĐạt|${pct(x.p)}`)}">${pct(x.p, 0)}</td>` : '<td class="muted">–</td>').join('')}</tr>`).join('')}</tbody></table></div>` : none)}</div>`;
   const dw = DOW.map((_, i) => { const ds = c.dates.filter(d => dow(d) === i); let v = 0, t = 0, k = 0, px = 0; for (const o of os) for (const d of ds) { const x = D.calc(o, d); if (x) { v += x[key]; t += (D.target(o, d) || 0) * (key === 'net' ? D.netRatio(o) : 1); px += x.pax; } } k = ds.filter(d => os.some(o => D.calc(o, d))).length; return { i, v: k ? v / k : null, t: k ? t / k : null, k, px: k ? px / k : null }; });
   return h + `<div class="s6">${card(un + ' bình quân theo thứ', dw.some(x => x.k) ? chart(w => columns(dw.map(x => ({ label: DOW[x.i], v: x.v, target: x.t, tip: `${DOW[x.i]}\nBình quân|${mk(x.v)}\nMục tiêu|${mk(x.t)}\nPax|${num(x.px)}\nSố ngày|${x.k}` })), { w, h: 210, label: 'Bình quân theo thứ' }), 210) : none, { legend: legend([{ name: un, color: 'var(--accent)' }, { name: 'Mục tiêu', cls: 'tgl' }]), table: table(['Thứ', 'Bình quân', 'Mục tiêu', 'Pax', 'Số ngày'], dw.map(x => [DOW[x.i], num(x.v), num(x.t), num(x.px), x.k])) })}</div>`;
+}
+// Mỗi outlet có ca riêng nên trình bày theo từng outlet
+function shift(S, c) {
+  const { D, os } = c, few = os.length === 1; return os.map(o => {
+    const A = D.agg([o], c.dates, { est: false }), rs = D.shiftRows(o, A), nm = D.out[o].name; if (!A.caN) return `<div class="${few ? '' : 's6'}">${card(nm, '<p class="empty">Chưa có số theo ca</p>')}</div>`;
+    const ks = rs.filter(r => r.dt).map(r => ({ id: r.s.id, name: r.s.name, color: sColor(r.s) })), pick = a => Object.fromEntries(ks.map(k => [k.id, a.ca[o + '|' + k.id]?.dt || 0])), cov = chip(`${A.caN}/${A.n} ngày có số ca`, A.caN < A.n ? 'warn' : 'good');
+    const bs = buckets(c.kind, c.d).map(b => ({ ...b, a: D.agg([o], b.dates, { est: false }) })), W = DOW.map((_, i) => D.agg([o], c.dates.filter(d => dow(d) === i), { est: false })), mx = Math.max(...W.flatMap(a => ks.map(k => a.caN ? pick(a)[k.id] / a.caN : 0)), 1);
+    return `<div>${card(nm, caTable(rs, { days: A.caN }), { tools: cov })}</div><div class="s6">${card((few ? '' : o + ' · ') + 'Tỷ trọng ca theo thời gian', chart(w => stack(bs.map(b => ({ label: b.label, v: pick(b.a), tip: b.a.caN ? b.name + '\n' + ks.map(k => `${k.name}|${short(pick(b.a)[k.id])} · ${pct(pick(b.a)[k.id] / b.a.caDt, 0)}`).join('\n') : '' })), ks, { w, h: 220, label: 'Tỷ trọng doanh thu theo ca' }), 220), { legend: legend(ks), table: table(['Kỳ', ...ks.map(k => k.name)], bs.filter(b => b.a.caN).map(b => [b.name, ...ks.map(k => num(pick(b.a)[k.id]))])) })}</div>
+    <div class="s6">${card((few ? '' : o + ' · ') + 'DT++ bình quân theo ca và thứ', `<div class="scroll"><table class="heat"><thead><tr><th class="l">Ca</th>${DOW.map(d => `<th style="text-align:center">${d}</th>`).join('')}</tr></thead><tbody>${rs.filter(r => r.dt).map(r => `<tr><td class="l">${sName(r.s)}<br><span class="muted">${hours(r.s)}</span></td>${W.map((a, i) => { const v = a.caN ? pick(a)[r.s.id] / a.caN : 0; return v ? `<td style="background:color-mix(in srgb,var(--accent) ${Math.round(6 + 34 * v / mx)}%,var(--panel))" data-t="${esc(`${r.s.name}, ${DOW[i]}\nBình quân|${short(v)}\nSố ngày|${a.caN}`)}">${short(v)}</td>` : '<td class="muted">–</td>'; }).join('')}</tr>`).join('')}</tbody></table></div>`)}</div>`;
+  }).join('');
 }
 function mix(S, c) {
   const { D, os, A } = c; if (!A.gross) return `<div>${card('Cơ cấu doanh thu', none)}</div>`; const bs = buckets(c.kind, c.d).map(b => ({ label: b.label, name: b.name, a: D.agg(os, b.dates, { est: false }) })), ks = TYPES.map(t => ({ ...t, color: TC[t.id] }));

@@ -1,12 +1,12 @@
 // Màn hình nhập số một ngày
-import { GROUPS, WINES, OPS, LIMITS, computeDay, checks, gross, addDays, dow, todayVN, n } from '../calc.js';
+import { GROUPS, WINES, OPS, LIMITS, computeDay, checks, gross, addDays, dow, todayVN, n, shiftsOf, hours } from '../calc.js';
 import { esc, vnd, num, pct, short, dmy, dm, DOWL } from '../fmt.js';
 import { $, $$, chip, toast, busy, dialog, bindMoney, parseMoney, money } from '../ui.js';
 import { ring } from '../charts.js';
 import { icon } from '../icons.js';
-import { TC } from './common.js';
+import { TC, sColor } from './common.js';
 
-const STEPS = [['rev', 'Doanh thu', 'rev'], ['tax', 'Thuế phí', 'bill'], ['pay', 'Thanh toán', 'card'], ['cus', 'Khách và ca', 'pax'], ['ops', 'Vận hành', 'ops']];
+const STEPS = [['rev', 'Doanh thu', 'rev'], ['tax', 'Thuế phí', 'bill'], ['pay', 'Thanh toán', 'card'], ['cus', 'Khách', 'pax'], ['ca', 'Theo ca', 's3'], ['ops', 'Vận hành', 'ops']];
 const PARTS = [['Đồ uống', ['bev']], ['Combo', ['combo', 'cct']], ['Food và khác', ['food', 'souvenir', 'other']]];
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const MONEY = 'data-money inputmode="numeric"';
@@ -17,7 +17,7 @@ const text = (name, label, value, attrs) => `<label class="fld">${esc(label)}<in
 
 export default function form(el, S, o, ST) {
   const D = S.D, d = S.q.d, out = D.out[o], r = D.rec(o, d), v = r?.data || { g: {} }, O = D.ops.get(o + '|' + d) || {}, vo = S.can('view_ops', o), kd = `rev-draft-${S.email}-${o}-${d}`;
-  const L = { ...LIMITS, ...out.limits }, target = D.target(o, d), wine = out.wine_detail, steps = STEPS.filter(s => s[0] !== 'ops' || vo);
+  const L = { ...LIMITS, ...out.limits }, target = D.target(o, d), wine = out.wine_detail, shifts = shiftsOf(out, s => v['c_' + s.id] || v['cp_' + s.id] || v['cb_' + s.id]), steps = STEPS.filter(s => (s[0] !== 'ops' || vo) && (s[0] !== 'ca' || shifts.length));
   const back = D.calc(o, addDays(d, -7)) ? D.rec(o, addDays(d, -7)).data : null, was = x => x ? `Tuần trước ${short(x)}` : '';
   let streak = 0; for (let x = D.calc(o, d) ? d : addDays(d, -1); D.calc(o, x); x = addDays(x, -1)) streak++;
 
@@ -43,7 +43,8 @@ export default function form(el, S, o, ST) {
   ${sect('rev', PARTS.map(([t, ty]) => `<h3>${t}</h3><div class="tiles">${GROUPS.filter(g => ty.includes(g.type)).map(revTile).join('')}</div>`).join(''))}
   ${sect('tax', plain([['disc', 'Giảm giá', '#c02b2b'], ['foc', 'FOC', '#c02b2b'], ['sur', 'Phụ thu', '#17803d'], ['vat', 'VAT', '#2b5f9e'], ['svc', 'Phí dịch vụ POS', '#2b5f9e'], ['pos', 'DT++ POS', '#6a4ce2']]))}
   ${sect('pay', plain([['card', 'Thẻ', '#2b5f9e'], ['trf', 'Chuyển khoản', '#2b5f9e'], ...(v.cardtrf ? [['cardtrf', 'Thẻ/CK', '#2b5f9e']] : []), ['cash', 'Tiền mặt', '#17803d'], ['debt', 'Công nợ', '#b45309'], ['exp', 'Chi', '#b45309']]))}
-  ${sect('cus', `<div class="tiles">${[['pax', 'Pax'], ['bill', 'Bill']].map(([k, l]) => tile(k, l, money(v[k]), { ic: icon(k), color: '#0f9d94', foot: back?.[k] ? 'Tuần trước ' + num(back[k]) : '' })).join('')}${[['s1', '% Sáng', '#f2a600'], ['s2', '% Chiều', '#f47230'], ['s3', '% Tối', '#6a4ce2']].map(([k, l, c]) => tile(k, l, v[k], { ic: icon(k), color: c, attrs: 'type="number" min="0" max="100" step="any" inputmode="decimal"' })).join('')}</div><div class="shift" aria-hidden="true"><i style="background:#f2a600"></i><i style="background:#f47230"></i><i style="background:#6a4ce2"></i></div>`)}
+  ${sect('cus', `<div class="tiles">${[['pax', 'Pax'], ['bill', 'Bill']].map(([k, l]) => tile(k, l, money(v[k]), { ic: icon(k), color: '#0f9d94', foot: back?.[k] ? 'Tuần trước ' + num(back[k]) : '' })).join('')}</div>`)}
+  ${shifts.length ? sect('ca', shifts.map(s => `<div class="cah"><h3><b>${esc(s.name)}</b> ${hours(s)}</h3><button type="button" class="btn tiny" data-rest="${s.id}" hidden>Điền phần còn lại</button></div><div class="tiles">${[['c_', 'DT++', 'pos'], ['cp_', 'Pax', 'pax'], ['cb_', 'Bill', 'bill']].map(([k, l, i]) => tile(k + s.id, l, money(v[k + s.id]), { ic: icon(i), color: sColor(s), foot: back?.[k + s.id] ? 'Tuần trước ' + (k === 'c_' ? short : num)(back[k + s.id]) : '' })).join('')}</div>`).join('') + `<div class="shift" aria-hidden="true">${shifts.map(s => `<i style="background:${sColor(s)}"></i>`).join('')}</div>`) : ''}
   ${vo ? sect('ops', `<div class="asks">${OPS.map(choice).join('')}</div>
     <label class="fld w">Diễn biến trong ngày<textarea name="o.note" rows="3" maxlength="3000">${esc(O.note || '')}</textarea></label>
     <label class="fld w">Đề xuất khẩn<textarea name="o.urgent" rows="2" maxlength="2000">${esc(O.urgent || '')}</textarea></label>
@@ -73,23 +74,29 @@ export default function form(el, S, o, ST) {
   const cheer = p => p == null ? '' : p >= 1.2 ? 'Bùng nổ! Vượt xa mục tiêu ngày' : p >= 1 ? 'Đạt mục tiêu ngày rồi!' : p >= .8 ? 'Sắp chạm mục tiêu' : p >= .5 ? 'Đã qua nửa đường' : p > 0 ? 'Khởi đầu tốt, nhập tiếp nào' : 'Bắt đầu nhập số thôi';
   const calc = () => {
     const { data, ops } = read(), x = computeDay(data, out), has = x.gross > 0, p = target ? x.dt / target : null, dp = data.pos ? data.pos - x.calc : null, dt = x.pay ? x.pay - x.dt : null;
-    const ca = n(data.s1) + n(data.s2) + n(data.s3), payOk = has && dt != null && Math.abs(dt) <= L.pay, caOk = !ca || Math.abs(ca - 100) < .01;
+    const ca = x.caDt, caOk = ca > 0 && Math.abs(ca - x.dt) <= L.pay, payOk = has && dt != null && Math.abs(dt) <= L.pay;
     q$('#xg').textContent = vnd(x.gross); q$('#xd').textContent = vnd(x.dt); diff(q$('#xp'), dp, L.pos); diff(q$('#xt'), dt, L.pay); q$('#xm').textContent = pct(p);
     roll(x.dt); q$('#cheer').textContent = cheer(p ?? (has ? null : 0)); q$('#ring').innerHTML = target ? ring(p, { size: 132, text: pct(p, p >= 1 ? 0 : 1), sub: 'mục tiêu' }) : '';
     if (target) { q$('#bar').style.width = Math.min(100, p * 100) + '%'; q$('#gone').textContent = p >= 1 ? `Vượt ${short(x.dt - target)}` : `Còn ${short(target - x.dt)}`; }
     for (const i of $$('.tile input', f)) { const t = i.closest('.tile'), val = i.dataset.money !== undefined ? parseMoney(i.value) : Number(i.value); t.classList.toggle('on', val > 0); if (i.name.startsWith('g.')) t.style.setProperty('--p', has && val > 0 ? Math.min(100, val / x.gross * 100) + '%' : '0%'); }
     q$('#tag-rev').innerHTML = has ? chip(short(x.gross), 'info') : ''; q$('#tag-tax').innerHTML = dp == null ? '' : Math.abs(dp) <= L.pos ? chip('Khớp POS', 'good') : chip('Lệch POS ' + short(dp), 'warn');
     q$('#tag-pay').innerHTML = !has ? '' : payOk ? chip('Khớp DT++', 'good') : dt == null ? chip('Cần ' + vnd(x.dt), 'info') : chip((dt < 0 ? 'Còn thiếu ' : 'Đang dư ') + vnd(Math.abs(dt)), 'warn');
-    q$('#tag-cus').innerHTML = (x.pax ? chip('TA ' + num(x.net / x.pax), 'info') : '') + (caOk ? '' : chip(`Ca ${pct(ca / 100, 0)}`, 'warn'));
-    q$('.shift').hidden = !ca; $$('.shift i', el).forEach((e, i) => { e.style.width = ca ? n(data['s' + (i + 1)]) / Math.max(100, ca) * 100 + '%' : '0'; });
+    q$('#tag-cus').innerHTML = x.pax ? chip('TA ' + num(x.net / x.pax), 'info') : '';
+    if (shifts.length) {
+      const left = x.dt - ca, open = shifts.filter(s => !data['c_' + s.id]);
+      q$('#tag-ca').innerHTML = !has || !ca ? '' : caOk ? chip('Khớp DT++', 'good') : chip((left > 0 ? 'Còn thiếu ' : 'Đang dư ') + vnd(Math.abs(left)), 'warn');
+      q$('.shift').hidden = !ca; $$('.shift i', el).forEach((e, i) => { e.style.width = ca ? n(data['c_' + shifts[i].id]) / Math.max(x.dt, ca) * 100 + '%' : '0'; });
+      for (const b of $$('[data-rest]', el)) b.hidden = !(has && left > 0 && open.length === 1 && open[0].id === b.dataset.rest);
+    }
     if (vo) { for (const a of OPS) { const m = $(`[data-ask="${a.id}"] .more`, el); if (m) m.hidden = ops[a.id] === a.opts[0] && !m.value; } q$('#urg').hidden = !ops.urgent; }
-    const done = { rev: has, tax: x.vat > 0, pay: payOk, cus: x.pax > 0 && x.bill > 0 && caOk, ops: !!ops.note };
+    const done = { rev: has, tax: x.vat > 0, pay: payOk, cus: x.pax > 0 && x.bill > 0, ca: caOk, ops: !!ops.note };
     for (const b of $$('[data-step]', el)) { b.classList.toggle('ok', !!done[b.dataset.step]); b.setAttribute('aria-label', STEPS.find(s => s[0] === b.dataset.step)[1] + (done[b.dataset.step] ? ', đã xong' : '')); }
     q$('#ck').innerHTML = steps.map(([k, l]) => `<li class="${done[k] ? 'ok' : ''}">${l}</li>`).join('');
   };
   const store = () => { S.dirty = true; try { localStorage.setItem(kd, JSON.stringify(fields().map(i => [i.name, i.value]))); } catch { } };
   bindMoney(f, calc); f.addEventListener('input', () => { calc(); store(); }); f.onsubmit = e => e.preventDefault();
   f.addEventListener('focusin', e => { if (e.target.matches('.tile input')) e.target.select(); });
+  for (const b of $$('[data-rest]', el)) b.onclick = () => { const x = computeDay(read().data, out), k = b.dataset.rest, put = (name, val) => { const i = f.elements[name]; if (!i.value && val > 0) i.value = money(val); }; put('c_' + k, x.dt - x.caDt); if (x.pax && x.caPax) put('cp_' + k, x.pax - x.caPax); if (x.bill && x.caBill) put('cb_' + k, x.bill - x.caBill); calc(); store(); };
   for (const b of $$('[data-step]', el)) b.onclick = () => { const s = q$('#st-' + b.dataset.step); s.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' }); $('input,textarea', s)?.focus({ preventScroll: true }); };
   let sv; try { sv = JSON.parse(localStorage.getItem(kd)); } catch { }
   if (sv?.length) {

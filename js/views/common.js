@@ -1,7 +1,16 @@
-import { period, range, prevDate, lastYear, daysIn, dow, addDays, ymOf, TYPES } from '../calc.js';
-import { pct, short, vnd, dm, dmy, DOW, esc } from '../fmt.js';
+import { period, range, prevDate, lastYear, daysIn, dow, addDays, ymOf, TYPES, hours } from '../calc.js';
+import { pct, short, vnd, num, dm, dmy, DOW, esc } from '../fmt.js';
 import { chip } from '../ui.js';
 export const TC = { bev: '#257de0', combo: '#f47230', cct: '#00b894', food: '#f2a600', souvenir: '#ee7fac', other: '#6a4ce2' };
+export const SC = ['#d98a00', '#257de0', '#0a9b6c', '#7a3fb5', '#d9482b'];
+export const sColor = s => SC[(s.c || 0) % SC.length];
+export const sName = s => `<i class="sq" style="background:${sColor(s)}"></i>${esc(s.name)}`;
+export const caBar = rs => `<div class="cabar" aria-hidden="true">${rs.filter(r => r.dt > 0).map(r => `<i style="flex:${r.dt};background:${sColor(r.s)}"></i>`).join('')}</div>`;
+// Bảng doanh thu theo ca, dùng cho báo cáo ngày và phân tích
+export function caTable(rs, { days } = {}) {
+  const t = rs.reduce((a, r) => ({ dt: a.dt + r.dt, pax: a.pax + r.pax, bill: a.bill + r.bill }), { dt: 0, pax: 0, bill: 0 }), v = x => x ? num(x) : '–';
+  return `<div class="scroll"><table class="catb"><thead><tr><th class="l">Ca</th><th class="l">Khung giờ</th><th>DT++</th><th>Tỷ trọng</th>${days ? '<th>DT++/ngày</th>' : ''}<th>Pax</th><th>Bill</th><th>DT++/khách</th><th>DT++/Bill</th></tr></thead><tbody>${rs.map(r => `<tr><td class="l">${sName(r.s)}</td><td class="l">${hours(r.s)}</td><td>${v(r.dt)}</td><td>${r.dt ? pct(r.dt / t.dt) : '–'}</td>${days ? `<td>${v(r.dt / days)}</td>` : ''}<td>${v(r.pax)}</td><td>${v(r.bill)}</td><td>${num(r.perPax)}</td><td>${num(r.perBill)}</td></tr>`).join('')}</tbody><tfoot><tr><td class="l">Tổng</td><td></td><td>${num(t.dt)}</td><td>100%</td>${days ? `<td>${num(t.dt / days)}</td>` : ''}<td>${v(t.pax)}</td><td>${v(t.bill)}</td><td></td><td></td></tr></tfoot></table></div>`;
+}
 export const PREV = { day: 'tuần trước', week: 'tuần trước', month: 'tháng trước', quarter: 'quý trước', year: 'năm trước' };
 // Bối cảnh tính toán của một kỳ
 export function ctx(S, os = S.sel(), kind = S.kind, d = S.q.d, m = S.q.m) {
