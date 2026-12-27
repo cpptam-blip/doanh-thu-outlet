@@ -1,9 +1,9 @@
 // Đọc ba báo cáo xuất từ CukCuk, mỗi file là một ngày của một outlet:
-// "Bảng kê hoá đơn" cho DT++, VAT, Pax, Bill, thanh toán và từng giờ (theo giờ thanh toán); "Doanh thu theo mặt hàng" cho nhóm hàng và khuyến mại;
-// "Doanh thu theo thời gian" cho DT++, VAT và từng giờ khi không có bảng kê.
+// "Bảng kê hoá đơn" cho DT++, VAT, Pax, Bill, thanh toán và từng giờ (theo giờ khách vào); "Doanh thu theo mặt hàng" cho nhóm hàng và khuyến mại;
+// "Doanh thu theo thời gian" cho DT++, VAT và từng giờ (theo giờ thanh toán) khi không có bảng kê.
 // Tên, số điện thoại khách và ghi chú trong bảng kê không được lưu.
 import { key, toNum, toDate } from './importer.js';
-import { GROUPS, isCa } from './calc.js';
+import { GROUPS, isCa, hasHours } from './calc.js';
 
 const txt = v => String(v ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
 // "51 Võ Nguyên Giáp, Phường..." → "51 võ nguyên giáp"
@@ -46,14 +46,14 @@ const PAYS = [[/tiền mặt/, 'cash'], [/nợ/, 'debt'], [/voucher/, 'voucher']
 function bills(rows, title, R) {
   const { file } = R, name = v => key(v).split('(')[0].trim(), h = rows.findIndex((r, i) => i > title && r && r.some(v => /^số h(óa|oá) đơn$/.test(name(v)))); if (h < 0) throw new Error(`${file}: không thấy dòng tiêu đề bảng`);
   const A = (rows[h] || []).map(name), B = (rows[h + 1] || []).map(name), need = (n, i) => { if (i < 0) throw new Error(`${file}: thiếu cột "${n}"`); return i; }, val = v => toNum(v) || 0;
-  const cD = need('Ngày', A.indexOf('ngày')), cT = need('Giờ vào - ra', A.indexOf('giờ vào - ra')), cN = A.findIndex(x => /^số h(óa|oá) đơn$/.test(x)), cP = need('Số người', A.indexOf('số người')), cG = need('Ghi chú', A.indexOf('ghi chú'));
+  const cT = need('Giờ vào - ra', A.indexOf('giờ vào - ra')), cN = A.findIndex(x => /^số h(óa|oá) đơn$/.test(x)), cP = need('Số người', A.indexOf('số người')), cG = need('Ghi chú', A.indexOf('ghi chú'));
   const cS = need('Tổng', B.indexOf('tổng')), cV = need('Tiền thuế GTGT', B.indexOf('tiền thuế gtgt')), cF = B.indexOf('tiền phí'), p0 = need('Khách hàng/đối tác thanh toán', A.indexOf('khách hàng/đối tác thanh toán')), p1 = A.findIndex((x, i) => i > p0 && x);
   const pays = B.map((x, i) => ({ i, f: x && i >= p0 && (p1 < 0 || i < p1) ? PAYS.find(([r]) => r.test(x))[1] : '' })).filter(x => x.f);
   Object.assign(R, { pos: 0, net: 0, vat: 0, fee: 0, pax: 0, bill: 0, hours: {}, hp: {}, hb: {}, pays: {}, voids: 0, foc: { n: 0, v: 0 }, odd: [] }); let total = null;
   for (const r of rows.slice(h + 2)) {
     if (!r) continue; const no = txt(r[cN]), v = val(r[cS]); if (!no) { if (toNum(r[cS]) !== null) total = v; continue; }
     const note = txt(r[cG]); if (/^đã h(ủy|uỷ)/i.test(note)) { R.voids++; if (/\bFOC\b/i.test(note)) { R.foc.n++; R.foc.v += v; } continue; }
-    const t = typeof r[cD] === 'number' ? Math.floor(r[cD] % 1 * 24 + 1e-6) : +(txt(r[cT]).match(/-\s*(\d{1,2}):\d{2}/)?.[1] ?? NaN); if (!(t >= 0 && t < 24)) throw new Error(`${file}: không đọc được giờ của hoá đơn ${no}`);
+    const t = +(txt(r[cT]).match(/^(\d{1,2}):\d{2}/)?.[1] ?? NaN); if (!(t >= 0 && t < 24)) throw new Error(`${file}: không đọc được giờ vào của hoá đơn ${no}`);
     const pax = val(r[cP]); let paid = 0; R.pos += v; R.vat += val(r[cV]); if (cF >= 0) R.fee += val(r[cF]); R.pax += pax; R.bill++;
     R.hours[t] = (R.hours[t] || 0) + v; R.hp[t] = (R.hp[t] || 0) + pax; R.hb[t] = (R.hb[t] || 0) + 1;
     for (const p of pays) { const m = val(r[p.i]); if (m) { R.pays[p.f] = (R.pays[p.f] || 0) + m; paid += m; } } if (Math.abs(paid - v) >= 1) R.odd.push([no, paid - v]);
@@ -73,6 +73,7 @@ export function combine(files, pick, outOf) {
   }
   for (const r of M.values()) {
     if (r.hours) { const h = r.hours; r.data.pos = Math.round(h.pos); r.data.vat = Math.round(h.vat); for (const k in h.hours) r.data['h_' + k] = Math.round(h.hours[k]); if (h.partner) r.notes.push('Chiết khấu đối tác giao hàng ' + Math.round(h.partner).toLocaleString('vi-VN') + ' ₫'); }
+    if (r.hours && !r.bills) r.notes.push('Giờ tính theo lúc thanh toán, nên dùng bảng kê hoá đơn');
     if (r.bills) {
       const b = r.bills, vn = v => Math.round(Math.abs(v)).toLocaleString('vi-VN') + ' ₫'; Object.assign(r.data, { pos: Math.round(b.pos), vat: Math.round(b.vat), pax: Math.round(b.pax), bill: b.bill, focv: Math.round(b.foc.v), focn: b.foc.n }); for (const k in r.data) if (/^h_/.test(k)) delete r.data[k];
       for (const [p, m] of [['h_', b.hours], ['hp_', b.hp], ['hb_', b.hb]]) for (const k in m) r.data[p + k] = Math.round(m[k]); for (const k of ['cash', 'trf', 'card', 'debt']) if (b.pays[k]) r.data[k] = Math.round(b.pays[k]);
@@ -93,6 +94,8 @@ export function combine(files, pick, outOf) {
 }
 // Ghép với số đã có: file có mục nào thì thay mục đó, còn lại giữ như đã nhập. Khoản Chi đã nhập được trừ khỏi tiền mặt
 export function join(cur, r) {
+  // Đã có giờ khách vào từ bảng kê thì không để file theo thời gian ghi đè bằng giờ thanh toán
+  if (r.hours && !r.bills && cur && hasHours(cur, 'hp_')) r = { ...r, hours: null, data: Object.fromEntries(Object.entries(r.data).filter(([k]) => !isCa(k))) };
   const old = Object.fromEntries(Object.entries(cur || {}).filter(([k]) => !(r.bills ? isCa(k) || ['card', 'trf', 'cardtrf', 'cash', 'debt'].includes(k) : r.hours && /^[ch]_/.test(k)))), data = { ...old, ...r.data, g: r.data.g || cur?.g || {} };
   if (r.bills && data.exp > 0 && data.cash >= data.exp) data.cash -= data.exp;
   for (const k in data) if (data[k] === 0) delete data[k]; return data;
