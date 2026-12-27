@@ -1,5 +1,5 @@
 import { FIELDS, scan, build, merge, items, guess, outletOf, key, clean } from '../importer.js';
-import { parse, combine, join, groupKey, guessGroup } from '../cukcuk.js';
+import { parse, combine, join, groupKey, groupOf, guessGroup } from '../cukcuk.js';
 import { GROUPS, shiftsOf, OUT, hasHours, hourAt, gross, hours, computeDay, checks, period, range, addDays, dow, todayVN, TYPES } from '../calc.js';
 import { esc, num, pct, dmy, dm, time, DOW, short } from '../fmt.js';
 import { $, $$, card, chip, toast, busy, lib, download, dialog } from '../ui.js';
@@ -59,7 +59,7 @@ const caList = (S, o, data) => { const x = computeDay(data, S.D.out[o]); return 
 function drawCuk(box, el, S, outs) {
   const im = Object.fromEntries(S.raw.itemMap.map(m => [m.o + '|' + m.key, m.field])), pick = (o, g) => W.im[groupKey(g)] ?? im[o + '|' + groupKey(g)] ?? guessGroup(g), { recs, lost } = combine(W.cuk, pick, o => S.D.out[o]), un = W.cuk.filter(f => !f.o), today = todayVN();
   const P = recs.map(r => {
-    const cur = S.D.rec(r.o, r.d), data = join(cur?.data, r), k = checks({ data }, S.D.out[r.o], {}), ok = gross(data.g) > 0 && data.vat > 0, items = r.items ? r.items.items.filter(i => i.amount || i.qty).map(i => [i.code, i.name, i.unit, i.qty, Math.round(i.amount), Math.round(i.disc), i.group]) : null;
+    const cur = S.D.rec(r.o, r.d), data = join(cur?.data, r), k = checks({ data }, S.D.out[r.o], {}), ok = gross(data.g) > 0 && data.vat > 0, items = r.items ? r.items.items.filter(i => i.amount || i.qty).map(i => [i.code, i.name, i.unit, i.qty, Math.round(i.amount), Math.round(i.disc), groupOf(r.o, i)]) : null;
     return { r, cur, data, k, items, status: ok ? 'entered' : cur?.status === 'entered' ? 'entered' : 'draft', st: r.errs.length ? [r.errs[0], 'bad'] : r.d > today ? ['Ngày tương lai', 'bad'] : cur?.status === 'approved' ? ['Đã duyệt, bỏ qua', ''] : cur ? ['Cập nhật', 'info'] : ['Thêm mới', 'good'] };
   }), Q = P.filter(p => ['Cập nhật', 'Thêm mới'].includes(p.st[0]));
   const need = p => [!p.r.items && !gross(p.data.g) ? 'Thiếu file theo món' : '', !p.data.vat ? 'Thiếu bảng kê hoá đơn' : '', ...p.k.err, ...p.k.warn].filter(Boolean), row = (l, a, b) => `<td class="${b != null && Math.round(a) !== Math.round(b) ? 'chg' : ''}">${num(a || null)}</td>`;
