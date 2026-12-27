@@ -104,3 +104,9 @@ td.chg{background:var(--accent-soft)}input[type=checkbox]{width:18px;height:18px
 .sheet .catb{font-size:12px}.sheet .catb th{font-size:11.5px}.sheet .catb th,.sheet .catb td{padding:4px 8px}.sheet .catb :is(th,td):first-child{padding-left:0}.sheet .catb :is(th,td):last-child{padding-right:0}
 @media(max-width:560px){#st-ca .tile:first-child{grid-column:1/-1}.sheet .catb th,.sheet .catb td{padding:5px 6px}}
 .casum{display:flex;flex-wrap:wrap;gap:4px 22px;font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}.casum b{color:var(--ink);margin-left:4px}
+.tops{border:0;padding:0;gap:26px}.tops table{table-layout:auto;align-self:start}.catb .wrap{white-space:normal}
+.allit{max-width:794px;margin:18px auto 0}.allit summary{display:grid;grid-template-columns:minmax(0,1fr) 74px 120px 62px;gap:10px;align-items:center;min-height:44px;cursor:pointer;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}.allit summary>:nth-child(n+2){text-align:right}.allit summary span:nth-child(even){color:var(--ink2)}.allit summary:hover{background:var(--accent-soft)}.allit details[open]{padding-bottom:14px}
+#st-ca input[readonly]{cursor:default}
+@media(max-width:560px){.allit summary{grid-template-columns:minmax(0,1fr) 104px 54px}.allit summary span:nth-child(2){display:none}}
+@media print{.sheet:has(+.allit){break-after:auto}}
+.tops{grid-template-columns:repeat(2,minmax(0,1fr))}.tops td.wrap{min-width:0;width:100%}@media screen and (max-width:820px){.tops{grid-template-columns:minmax(0,1fr);gap:0}}

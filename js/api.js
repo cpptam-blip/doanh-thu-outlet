@@ -33,6 +33,9 @@ export async function loadAll() {
   return { members, roles, outlets, daily, ops, targets, history, debts, itemMap };
 }
 export const saveDays = async (rows, file = null) => ok(await sb.rpc('rev_save_days', { p_rows: rows, p_file: file }));
+// Chi tiết món từng ngày, chỉ tải khi cần xem
+export const items = async (os, a, z = a) => { const r = []; for (let i = 0; ; i += 100) { const x = ok(await sb.from('rev_items').select('o,d,items').in('o', os).gte('d', a).lte('d', z).order('d').order('o').range(i, i + 99)); r.push(...x); if (x.length < 100) return r; } };
+export const saveItems = async rows => ok(await sb.rpc('rev_save_items', { p_rows: rows }));
 export const setStatus = async (o, days, st) => ok(await sb.rpc('rev_set_status', { p_o: o, p_days: days, p_status: st }));
 export const undoImport = async id => ok(await sb.rpc('rev_undo_import', { p_id: id }));
 export const imports = async () => ok(await sb.from('rev_imports').select('id,file,outlets,days,by_email,at,undone_at').order('at', { ascending: false }).limit(30));

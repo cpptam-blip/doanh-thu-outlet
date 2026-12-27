@@ -43,4 +43,18 @@ b = build({ kind: 'daily', map: ['date', 'shift', 'pos'], rows: [['20/12/2026', 
 const mg = merge({ data: { g: { beer: 9 }, vat: 1, c_d1: 5, cp_d1: 1 } }, null, { data: { g: {}, pos: 7, c_d2: 7 }, ops: {} }, 'over').data; assert.deepEqual(mg, { g: { beer: 9 }, vat: 1, pos: 7, c_d2: 7 });
 const cd = (d, x) => ({ o: 'KALA', d, status: 'entered', data: { g: { beer: 1000 }, pos: 1000, pax: 4, bill: 2, ...x } }), DC = new Data({ outlets: [oc], daily: [cd('2027-01-01', { c_d2: 400, c_d3: 600, cp_d3: 3, cb_d3: 1 }), cd('2027-01-02', { c_d2: 900 }), cd('2027-01-03', {})] }), ac = DC.agg(['KALA'], ['2027-01-01', '2027-01-02', '2027-01-03']);
 assert.equal(ac.caN, 2); assert.equal(ac.caDt, 1900); const sr = DC.shiftRows('KALA', ac); assert.deepEqual(sr.map(r => r.dt), [0, 1300, 600]); assert.equal(sr[2].perPax, 200); assert.equal(sr[1].perPax, null);
+// Báo cáo CukCuk (số giả định)
+import { parse, combine, join, guessGroup } from '../js/cukcuk.js';
+import { clean } from '../js/importer.js';
+const ok2 = { ...oc, address: '1 Đường Thử, Đà Nẵng', shifts: [{ id: 'd2', name: 'Ca tối', from: 1080, to: 1350 }, { id: 'd3', name: 'Ca khuya', from: 1350, to: 1620 }] };
+const head = (t, by, a = '05/12/2026', z = a) => [['NHÀ HÀNG'], ['Địa chỉ: 1 Đường Thử, Phường X'], ['SĐT: '], [t], [`Từ ngày ${a} đến ngày ${z}`], ['Thống kê theo: ' + by], []];
+const HF = [...head('DOANH THU THEO THỜI GIAN', 'Giờ trong ngày'), ['Giờ', 'Doanh thu', 'Trong đó', '', ''], ['', '', 'Doanh thu trước thuế', 'Tiền thuế', 'Chiết khấu ĐTGH'], ['7', 0, 0, 0, 0], ['17', 110, 100, 10, 0], ['22', 2200, 2000, 200, 0], ['0', 3300, 3000, 300, 0], ['6', 0, 0, 0, 0], ['']];
+const MF2 = [...head('DOANH THU THEO MẶT HÀNG', 'Tên món'), ['STT', 'Mã món', 'Tên món', 'ĐVT', 'SL bán', 'Đơn giá trung bình', 'Doanh thu', '', '', 'Tỷ trọng', 'Loại mặt hàng', 'Nhóm thực đơn'], ['', '', '', '', '', '', 'Tổng', 'Tiền hàng', 'Khuyến mại', '', '', ''], [1, 'A1', 'Bia/ Beer', 'Chai', 2, 2000, 4000, 4000, 0, 0, 'Đồ uống', '26-BEER'], [2, 'S1', 'X (Cocktail SS)', 'Bình', 1, 1200, 1100, 1200, 100, 0, 'Đồ uống', '26-SS COCKTAIL'], ['', '', '', '', 3]];
+const pf = [parse(HF, 'a.xls', [ok2]), parse(MF2, 'b.xls', [ok2])]; assert.deepEqual(pf.map(f => [f.kind, f.o, f.d]), [['hours', 'KALA', '2026-12-05'], ['items', 'KALA', '2026-12-05']]);
+const cb = combine(pf, (o, g) => guessGroup(g), () => ok2); assert.equal(cb.lost.length, 0); assert.deepEqual(cb.recs[0].notes, []);
+const jd = join({ g: { beer: 1 }, pax: 9, cash: 5, c_d2: 7, cp_d2: 3, h_9: 4 }, cb.recs[0]); assert.deepEqual(jd, { g: { beer: 4000, cct: 1200 }, pax: 9, cash: 5, cp_d2: 3, pos: 5610, vat: 510, disc: 100, h_17: 110, h_22: 2200, h_0: 3300 });
+const cx = computeDay(jd, ok2); assert.deepEqual([cx.ca.d2.dt, cx.ca.d3.dt, cx.ca._.dt, cx.caDt], [1100, 4400, 110, 5610]); // 22h chia đôi ở 22:30, 17h ngoài ca
+assert.throws(() => parse([...head('DOANH THU THEO THỜI GIAN', 'Giờ trong ngày', '01/12/2026', '05/12/2026')], 'c.xls', [ok2]), /nhiều ngày/); assert.equal(parse([['Ngày', 'Bia']], 'd.xls', [ok2]), null);
+assert.deepEqual(['26-SS COCKTAIL', '26-COCKTAIL', '26-MOCKTAIL', '26-SPIRITZ', '26-SPARKLING/CHAMPAGE', '26-COFFEE/JUICE', '26-Towels', 'Nhóm khác', 'COMBO BEER', 'ABC'].map(guessGroup), ['cct', 'cocktail', 'mocktail', 'spirit', 'sparkling', 'coffee', 'other', 'other', 'cbeer', '']);
+assert.deepEqual(['Shisha', 'SS cocktail', 'Combo Cocktail', 'Cocktail SS', 'Cocktail', 'Glass'].map(clean), ['SS Cocktail', 'SS Cocktail', 'SS Cocktail', 'SS Cocktail', 'Cocktail', 'Glass']);
 console.log('calc: ok');

@@ -4,12 +4,12 @@ export const GROUPS = [
   { id: 'spirit', name: 'Spirit', type: 'bev' }, { id: 'sparkling', name: 'Sparkling/Champagne', type: 'bev' }, { id: 'wine', name: 'Wine', type: 'bev' },
   { id: 'coffee', name: 'Coffee & Juice', type: 'bev' }, { id: 'soft', name: 'Soft Drink', type: 'bev' },
   { id: 'cbeer', name: 'Combo Beer', type: 'combo' }, { id: 'crum', name: 'Combo Rượu', type: 'combo' },
-  { id: 'cct', name: 'Combo Cocktail', type: 'cct' }, { id: 'food', name: 'Food', type: 'food' },
+  { id: 'cct', name: 'SS Cocktail', type: 'cct' }, { id: 'food', name: 'Food', type: 'food' },
   { id: 'souvenir', name: 'Souvenir', type: 'souvenir' }, { id: 'other', name: 'Khác', type: 'other' }
 ];
 export const WINES = [{ id: 'red', name: 'Vang đỏ' }, { id: 'white', name: 'Vang trắng' }, { id: 'rose', name: 'Vang hồng' }];
 export const TYPES = [
-  { id: 'bev', name: 'Beverage' }, { id: 'combo', name: 'Combo Beer & Rượu' }, { id: 'cct', name: 'Combo Cocktail' },
+  { id: 'bev', name: 'Beverage' }, { id: 'combo', name: 'Combo Beer & Rượu' }, { id: 'cct', name: 'SS Cocktail' },
   { id: 'food', name: 'Food' }, { id: 'souvenir', name: 'Souvenir' }, { id: 'other', name: 'Khác' }
 ];
 export const OPS = [
@@ -26,10 +26,14 @@ export const LIMITS = { pay: 1000, pos: 10, vatMin: 0.08, vatMax: 0.1, kbMin: 1,
 // ===== Ca làm việc: phút trong ngày kinh doanh, từ 05:00 hôm nay (300) đến 05:00 hôm sau (1740) =====
 export const DAY0 = 300, DAY1 = 1740;
 export const hm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
-export const hours = s => hm(s.from) + ' – ' + hm(s.to);
+export const hours = s => s.id === OUT.id ? '–' : hm(s.from) + ' – ' + hm(s.to);
+export const OUT = { id: '_', name: 'Ngoài ca', c: -1 }; // doanh thu theo giờ không nằm trong ca nào
+export const CKDAY = 7; // ngày CukCuk chạy từ 7 giờ đến trước 7 giờ sáng hôm sau
+export const hourAt = h => (h < CKDAY ? h + 24 : h) * 60;
 export const shiftsOf = (out, old) => (out.shifts || []).filter(s => !s.off || old?.(s)).sort((a, b) => a.from - b.from || a.to - b.to);
 export const shiftAt = (out, min) => { const m = min < DAY0 ? min + 1440 : min; return shiftsOf(out).find(s => m >= s.from && m < s.to); };
-export const isCa = k => /^c[pb]?_/.test(k); // c_ DT++, cp_ Pax, cb_ Bill của từng ca
+export const isCa = k => /^(c[pb]?|h)_/.test(k); // c_ DT++, cp_ Pax, cb_ Bill của từng ca; h_0…h_23 DT++ từng giờ
+export const hasHours = d => Object.keys(d).some(k => /^h_/.test(k));
 export const n = v => (typeof v === 'number' && isFinite(v) ? v : 0);
 
 // ===== Ngày tháng (chuỗi YYYY-MM-DD, không phụ thuộc múi giờ máy) =====
@@ -74,8 +78,12 @@ export function computeDay(data, out) {
   const pay = n(data.card) + n(data.trf) + n(data.cardtrf) + n(data.cash) + n(data.debt) + n(data.exp);
   const t = {}; for (const x of TYPES) t[x.id] = 0; for (const x of GROUPS) t[x.type] += n(g[x.id]);
   const ca = {}; let caDt = 0, caPax = 0, caBill = 0;
-  for (const s of out.shifts || []) { const c = { dt: n(data['c_' + s.id]), pax: n(data['cp_' + s.id]), bill: n(data['cb_' + s.id]) }; if (c.dt || c.pax || c.bill) { ca[s.id] = c; caDt += c.dt; caPax += c.pax; caBill += c.bill; } }
-  return { ca, caDt, caPax, caBill, gross: G, disc, foc, sur, svc, vat, net, calc, dt, pax, bill, pay, g, t };
+  // Có số theo giờ thì DT++ của ca luôn tính từ giờ, nên đổi khung ca là số tự chia lại
+  const hr = hasHours(data) ? {} : null; let hs = 0;
+  if (hr) for (let h = 0; h < 24; h++) { const v = n(data['h_' + h]); if (!v) continue; hs += v; const a = hourAt(h); let left = v; for (const s of shiftsOf(out)) { const k = Math.min(s.to, a + 60) - Math.max(s.from, a); if (k > 0) { const p = k >= 60 ? v : Math.round(v * k / 60); hr[s.id] = (hr[s.id] || 0) + p; left -= p; } } if (Math.abs(left) > 1) hr._ = (hr._ || 0) + left; }
+  if (hr?._) { ca._ = { dt: hr._, pax: 0, bill: 0 }; caDt += hr._; }
+  for (const s of out.shifts || []) { const c = { dt: hr ? n(hr[s.id]) : n(data['c_' + s.id]), pax: n(data['cp_' + s.id]), bill: n(data['cb_' + s.id]) }; if (c.dt || c.pax || c.bill) { ca[s.id] = c; caDt += c.dt; caPax += c.pax; caBill += c.bill; } }
+  return { hs, ca, caDt, caPax, caBill, gross: G, disc, foc, sur, svc, vat, net, calc, dt, pax, bill, pay, g, t };
 }
 const div = (a, b) => (b > 0 ? a / b : null);
 
@@ -188,7 +196,7 @@ export class Data {
     a.empty = a.n + a.nEst === 0; a.isEst = a.nEst > 0; if (!a.n) a.bill = null; return a;
   }
   // Các dòng theo ca của một outlet: ca đang dùng và ca cũ có số trong kỳ
-  shiftRows(o, a) { return shiftsOf(this.out[o], s => a.ca[o + '|' + s.id]).map(s => { const c = a.ca[o + '|' + s.id] || { dt: 0, pax: 0, bill: 0, n: 0 }; return { ...c, o, s, perPax: div(c.pDt, c.pax), perBill: div(c.bDt, c.bill) }; }); }
+  shiftRows(o, a) { return shiftsOf(this.out[o], s => a.ca[o + '|' + s.id]).map(s => { const c = a.ca[o + '|' + s.id] || { dt: 0, pax: 0, bill: 0, n: 0 }; return { ...c, o, s, perPax: div(c.pDt, c.pax), perBill: div(c.bDt, c.bill) }; }).concat(a.ca[o + '|_'] ? [{ ...a.ca[o + '|_'], o, s: OUT, perPax: null, perBill: null }] : []); }
   sumTarget(os, dates, only) { let s = 0, any = false; for (const d of dates) for (const o of os) { if (only && !only(o, d)) continue; const t = this.target(o, d); if (t !== null) { s += t; any = true; } } return any ? s : null; }
   netRatio(o) { return 1 / factor(this.out[o]); }
   sumTargetNet(os, dates, only) { let s = 0, any = false; for (const o of os) { const t = this.sumTarget([o], dates, only); if (t !== null) { s += t * this.netRatio(o); any = true; } } return any ? s : null; }

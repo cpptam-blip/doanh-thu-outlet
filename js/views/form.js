@@ -1,5 +1,5 @@
 // Màn hình nhập số một ngày
-import { GROUPS, WINES, OPS, LIMITS, computeDay, checks, gross, addDays, dow, todayVN, n, shiftsOf, hours } from '../calc.js';
+import { GROUPS, WINES, OPS, LIMITS, computeDay, checks, gross, addDays, dow, todayVN, n, shiftsOf, hours, hasHours } from '../calc.js';
 import { esc, vnd, num, pct, short, dmy, dm, DOWL } from '../fmt.js';
 import { $, $$, chip, toast, busy, dialog, bindMoney, parseMoney, money } from '../ui.js';
 import { ring } from '../charts.js';
@@ -17,7 +17,7 @@ const text = (name, label, value, attrs) => `<label class="fld">${esc(label)}<in
 
 export default function form(el, S, o, ST) {
   const D = S.D, d = S.q.d, out = D.out[o], r = D.rec(o, d), v = r?.data || { g: {} }, O = D.ops.get(o + '|' + d) || {}, vo = S.can('view_ops', o), kd = `rev-draft-${S.email}-${o}-${d}`;
-  const L = { ...LIMITS, ...out.limits }, target = D.target(o, d), wine = out.wine_detail, shifts = shiftsOf(out, s => v['c_' + s.id] || v['cp_' + s.id] || v['cb_' + s.id]), steps = STEPS.filter(s => (s[0] !== 'ops' || vo) && (s[0] !== 'ca' || shifts.length));
+  const L = { ...LIMITS, ...out.limits }, target = D.target(o, d), wine = out.wine_detail, byHour = hasHours(v), shifts = shiftsOf(out, s => (!byHour && v['c_' + s.id]) || v['cp_' + s.id] || v['cb_' + s.id]), steps = STEPS.filter(s => (s[0] !== 'ops' || vo) && (s[0] !== 'ca' || shifts.length));
   const back = D.calc(o, addDays(d, -7)) ? D.rec(o, addDays(d, -7)).data : null, was = x => x ? `Tuần trước ${short(x)}` : '';
   let streak = 0; for (let x = D.calc(o, d) ? d : addDays(d, -1); D.calc(o, x); x = addDays(x, -1)) streak++;
 
@@ -44,7 +44,7 @@ export default function form(el, S, o, ST) {
   ${sect('tax', plain([['disc', 'Giảm giá', '#c02b2b'], ['foc', 'FOC', '#c02b2b'], ['sur', 'Phụ thu', '#17803d'], ['vat', 'VAT', '#2b5f9e'], ['svc', 'Phí dịch vụ POS', '#2b5f9e'], ['pos', 'DT++ POS', '#6a4ce2']]))}
   ${sect('pay', plain([['card', 'Thẻ', '#2b5f9e'], ['trf', 'Chuyển khoản', '#2b5f9e'], ...(v.cardtrf ? [['cardtrf', 'Thẻ/CK', '#2b5f9e']] : []), ['cash', 'Tiền mặt', '#17803d'], ['debt', 'Công nợ', '#b45309'], ['exp', 'Chi', '#b45309']]))}
   ${sect('cus', `<div class="tiles">${[['pax', 'Pax'], ['bill', 'Bill']].map(([k, l]) => tile(k, l, money(v[k]), { ic: icon(k), color: '#0f9d94', foot: back?.[k] ? 'Tuần trước ' + num(back[k]) : '' })).join('')}</div>`)}
-  ${shifts.length ? sect('ca', shifts.map(s => `<div class="cah"><h3><b>${esc(s.name)}</b> ${hours(s)}</h3><button type="button" class="btn tiny" data-rest="${s.id}" hidden>Điền phần còn lại</button></div><div class="tiles">${[['c_', 'DT++', 'pos'], ['cp_', 'Pax', 'pax'], ['cb_', 'Bill', 'bill']].map(([k, l, i]) => tile(k + s.id, l, money(v[k + s.id]), { ic: icon(i), color: sColor(s), foot: back?.[k + s.id] ? 'Tuần trước ' + (k === 'c_' ? short : num)(back[k + s.id]) : '' })).join('')}</div>`).join('') + `<div class="shift" aria-hidden="true">${shifts.map(s => `<i style="background:${sColor(s)}"></i>`).join('')}</div>`) : ''}
+  ${shifts.length ? sect('ca', shifts.map(s => `<div class="cah"><h3><b>${esc(s.name)}</b> ${hours(s)}</h3><button type="button" class="btn tiny" data-rest="${s.id}" hidden>Điền phần còn lại</button></div><div class="tiles">${[['c_', 'DT++', 'pos'], ['cp_', 'Pax', 'pax'], ['cb_', 'Bill', 'bill']].map(([k, l, i]) => tile(k + s.id, l, money(v[k + s.id]), { ic: icon(i), color: sColor(s), attrs: byHour && k === 'c_' ? MONEY + ' readonly tabindex="-1"' : MONEY, foot: byHour && k === 'c_' ? 'Theo giờ CukCuk' : back?.[k + s.id] ? 'Tuần trước ' + (k === 'c_' ? short : num)(back[k + s.id]) : '' })).join('')}</div>`).join('') + `<div class="shift" aria-hidden="true">${shifts.map(s => `<i style="background:${sColor(s)}"></i>`).join('')}</div>`) : ''}
   ${vo ? sect('ops', `<div class="asks">${OPS.map(choice).join('')}</div>
     <label class="fld w">Diễn biến trong ngày<textarea name="o.note" rows="3" maxlength="3000">${esc(O.note || '')}</textarea></label>
     <label class="fld w">Đề xuất khẩn<textarea name="o.urgent" rows="2" maxlength="2000">${esc(O.urgent || '')}</textarea></label>
@@ -62,6 +62,7 @@ export default function form(el, S, o, ST) {
       if (x) (i.name.startsWith('g.') ? q.g : q)[i.name.replace('g.', '')] = x;
     }
     if (wine) { const w = WINES.reduce((s, x) => s + n(q.g[x.id]), 0); if (w) q.g.wine = w; }
+    if (byHour) { for (const k in q) if (/^c_/.test(k)) delete q[k]; for (const k in v) if (/^h_/.test(k)) q[k] = v[k]; }
     if (!op.urgent) for (const k of ['owner', 'due', 'ustatus']) delete op[k];
     return { data: q, ops: op, bad };
   };
@@ -83,10 +84,11 @@ export default function form(el, S, o, ST) {
     q$('#tag-pay').innerHTML = !has ? '' : payOk ? chip('Khớp DT++', 'good') : dt == null ? chip('Cần ' + vnd(x.dt), 'info') : chip((dt < 0 ? 'Còn thiếu ' : 'Đang dư ') + vnd(Math.abs(dt)), 'warn');
     q$('#tag-cus').innerHTML = x.pax ? chip('TA ' + num(x.net / x.pax), 'info') : '';
     if (shifts.length) {
+      if (byHour) for (const s of shifts) f.elements['c_' + s.id].value = money(x.ca[s.id]?.dt);
       const left = x.dt - ca, open = shifts.filter(s => !data['c_' + s.id]);
-      q$('#tag-ca').innerHTML = !has || !ca ? '' : caOk ? chip('Khớp DT++', 'good') : chip((left > 0 ? 'Còn thiếu ' : 'Đang dư ') + vnd(Math.abs(left)), 'warn');
-      q$('.shift').hidden = !ca; $$('.shift i', el).forEach((e, i) => { e.style.width = ca ? n(data['c_' + shifts[i].id]) / Math.max(x.dt, ca) * 100 + '%' : '0'; });
-      for (const b of $$('[data-rest]', el)) b.hidden = !(has && left > 0 && open.length === 1 && open[0].id === b.dataset.rest);
+      const off = x.ca._?.dt; q$('#tag-ca').innerHTML = (off ? chip('Ngoài ca ' + vnd(off), 'warn') : '') + (!has || !ca ? '' : caOk ? chip('Khớp DT++', 'good') : chip((left > 0 ? 'Còn thiếu ' : 'Đang dư ') + vnd(Math.abs(left)), 'warn'));
+      q$('.shift').hidden = !ca; $$('.shift i', el).forEach((e, i) => { e.style.width = ca ? n(x.ca[shifts[i].id]?.dt) / Math.max(x.dt, ca) * 100 + '%' : '0'; });
+      for (const b of $$('[data-rest]', el)) b.hidden = !(has && !byHour && left > 0 && open.length === 1 && open[0].id === b.dataset.rest);
     }
     if (vo) { for (const a of OPS) { const m = $(`[data-ask="${a.id}"] .more`, el); if (m) m.hidden = ops[a.id] === a.opts[0] && !m.value; } q$('#urg').hidden = !ops.urgent; }
     const done = { rev: has, tax: x.vat > 0, pay: payOk, cus: x.pax > 0 && x.bill > 0, ca: caOk, ops: !!ops.note };
