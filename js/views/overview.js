@@ -1,10 +1,11 @@
 import { ctx, delta, forecastAll, buckets, PREV, mk, caBar, caTable, hourChart } from './common.js';
 import { hasHours } from '../calc.js';
 import { esc, short, vnd, num, pct, dec, dm, dmy, axis } from '../fmt.js';
-import { card, chart, table, legend, chip, $ } from '../ui.js';
+import { card, chart, table, legend, chip, paint, $, $$ } from '../ui.js';
 import { fillTop, fillGroups } from './items.js';
 import { columns, lines, spark } from '../charts.js';
 
+const SEL = { top: 'ALL', time: 'ALL', grp: 'ALL' }; // outlet đang chọn ở từng phần
 export default function (el, S) {
   const c = ctx(S), { D, os, A, key } = c, est = A.isEst, un = S.q.m === 'net' ? 'DT thuần' : 'DT++', bs = buckets(c.kind, c.d);
   const ser = f => bs.map(b => { const a = D.agg(os, b.dates); return a.empty ? null : f(a); });
@@ -33,18 +34,28 @@ export default function (el, S) {
     const rows = D.ids.map(o => { const x = ctx(S, [o]); return { o, x, p: x.whole ? x.v / x.whole : null, q: x.toDate ? x.v / x.toDate : null }; }).filter(r => r.x.v != null).sort((a, b) => (b.q ?? -1) - (a.q ?? -1) || b.x.v - a.x.v);
     h += `<div class="s6">${card(rows.some(r => r.p != null) ? 'Outlet so với mục tiêu' : 'Doanh thu theo outlet', rows.length ? `<div class="rows">${rows.map(r => `<div class="row"><div class="h"><span><i style="background:${esc(D.out[r.o].color)}"></i>${esc(D.out[r.o].name)}</span><span>${short(r.x.v)}</span></div><div class="meter"><i style="width:${Math.min(100, (r.p ?? r.x.v / Math.max(...rows.map(y => y.x.v))) * 100)}%;background:${esc(D.out[r.o].color)}"></i>${r.x.whole && r.x.last < r.x.P.to ? `<u style="left:${r.x.toDate / r.x.whole * 100}%"></u>` : ''}</div><div class="f"><span>${r.p == null ? pct(r.x.v / rows.reduce((s, y) => s + y.x.v, 0)) + ' tổng' : `${pct(r.p)} / ${short(r.x.whole)}`}</span><span>${r.q == null ? '' : chip(pct(r.q) + ' so với tiến độ', r.q >= 1 ? 'good' : r.q >= .9 ? 'warn' : 'bad')}</span></div></div>`).join('')}</div>` : '<p class="empty">Chưa có số liệu</p>')}</div>`;
   } else h += `<div class="s6">${shifts(c)}</div>`;
-  h += `<div class="s6">${card('Top 10 món bán chạy ' + S.label(pk, c.d).toLowerCase(), '<div data-top><p class="empty">…</p></div>')}</div>`;
+  h += '<div class="s6" data-sec="top"></div>';
   if (c.kind === 'month' || c.kind === 'quarter') h += year(S, c);
 
-  // Theo thời gian
-  const it = bs.map(b => { const a = D.agg(os, b.dates), tt = c.T(b.dates), v = a.empty ? null : a[key]; return { label: b.label, v, target: tt, est: a.isEst && !a.n, hl: c.kind === 'day' && b.d === c.d, dim: c.kind === 'day' && b.d !== c.d, go: b.dates.length === 1 && a.n ? S.link('daily', { d: b.d }) : c.kind === 'year' ? S.link('overview', { p: 'month', d: b.d }) : '', name: b.name, a, tip: `${b.name}\n${un}|${mk(v)}${tt ? `\nMục tiêu|${mk(tt)}\nĐạt|${pct(v == null ? null : v / tt)}` : ''}\nPax|${num(a.empty ? null : a.pax)}` }; });
-  const H = innerWidth > 760 ? 400 : 240;
-  h += `<div class="s6">${card(c.kind === 'day' ? '14 ngày gần nhất' : 'Doanh thu theo ' + ({ week: 'ngày', month: 'ngày', quarter: 'tuần', year: 'tháng' })[c.kind], chart(w => columns(it, { w, h: H, label: 'Doanh thu' }), H), { legend: legend([{ name: un, color: 'var(--accent)' }, { name: 'Mục tiêu', cls: 'tgl' }, ...(it.some(x => x.est) ? [{ name: 'Ước tính', cls: 'est' }] : [])]), table: table(['Kỳ', un, 'Mục tiêu', '% đạt', 'Pax', 'Bill', 'TA'], it.map(i => [esc(i.name), vnd(i.v), vnd(i.target), pct(i.v && i.target ? i.v / i.target : null), num(i.a.empty ? null : i.a.pax), num(i.a.bill), num(i.a.ta)])) })}</div>`;
-  h += `<div class="s6">${card('Doanh thu theo nhóm món', '<div data-grp></div>', { tools: A.isEst && A.gross ? chip((x => dm(x[0]) + ' – ' + dm(x.at(-1)))(c.dates.filter(d => os.some(o => D.calc(o, d))))) : '' })}</div>`;
-  h += '</div>';
+  h += '<div class="s6" data-sec="time"></div><div class="s6" data-sec="grp"></div></div>';
   el.innerHTML = h;
-  const top = $('[data-top]', el), grp = $('[data-grp]', el), bad = b => e => { if (b.isConnected) b.innerHTML = `<p class="empty">${esc(e.message)}</p>`; };
-  fillTop(top, S, os, pc.P.from, pc.P.to).catch(bad(top)); fillGroups(grp, S, os, c.P.from, c.P.to, A).catch(bad(grp));
+  // Ba phần này chọn outlet riêng khi đang xem Tất cả
+  const DRAW = {
+    top: (box, x, tools) => { box.innerHTML = card('Top 10 món bán chạy ' + S.label(pk, c.d).toLowerCase(), '<div data-in><p class="empty">…</p></div>', { tools }); return fillTop($('[data-in]', box), S, x, pc.P.from, pc.P.to); },
+    grp: (box, x, tools) => { const a = x === os ? A : D.agg(x, c.dates), has = a.isEst && a.gross ? c.dates.filter(d => x.some(o => D.calc(o, d))) : []; box.innerHTML = card('Doanh thu theo nhóm món', '<div data-in></div>', { tools: (has.length ? chip(dm(has[0]) + ' – ' + dm(has.at(-1))) : '') + tools }); return fillGroups($('[data-in]', box), S, x, c.P.from, c.P.to, a); },
+    time: (box, x, tools) => { box.innerHTML = overTime(S, x === os ? c : ctx(S, x), bs, un, tools); paint(); }
+  };
+  const drawSec = k => {
+    const box = $(`[data-sec="${k}"]`, el), v = os.length > 1 && os.includes(SEL[k]) ? SEL[k] : 'ALL', tools = os.length > 1 ? `<div class="seg pick" role="group" aria-label="Chọn outlet">${['ALL', ...os].map(o => `<button type="button" data-pick="${esc(o)}" aria-pressed="${o === v}">${o === 'ALL' ? 'Tất cả' : `<i style="background:${esc(D.out[o].color)}"></i>${esc(o)}`}</button>`).join('')}</div>` : '';
+    const p = DRAW[k](box, v === 'ALL' ? os : [v], tools), inn = $('[data-in]', box); p?.catch(e => { if (inn.isConnected) inn.innerHTML = `<p class="empty">${esc(e.message)}</p>`; });
+    for (const b of $$('[data-pick]', box)) b.onclick = () => { SEL[k] = b.dataset.pick; drawSec(k); $(`[data-pick="${SEL[k]}"]`, box).focus({ preventScroll: true }); };
+  };
+  for (const k in DRAW) drawSec(k);
+}
+function overTime(S, c, bs, un, tools) {
+  const { D, os, key } = c, one = os.length === 1 ? { o: os[0] } : {}, H = innerWidth > 760 ? 400 : 240;
+  const it = bs.map(b => { const a = D.agg(os, b.dates), tt = c.T(b.dates), v = a.empty ? null : a[key]; return { label: b.label, v, target: tt, est: a.isEst && !a.n, hl: c.kind === 'day' && b.d === c.d, dim: c.kind === 'day' && b.d !== c.d, go: b.dates.length === 1 && a.n ? S.link('daily', { ...one, d: b.d }) : c.kind === 'year' ? S.link('overview', { ...one, p: 'month', d: b.d }) : '', name: b.name, a, tip: `${b.name}\n${un}|${mk(v)}${tt ? `\nMục tiêu|${mk(tt)}\nĐạt|${pct(v == null ? null : v / tt)}` : ''}\nPax|${num(a.empty ? null : a.pax)}` }; });
+  return card(c.kind === 'day' ? '14 ngày gần nhất' : 'Doanh thu theo ' + ({ week: 'ngày', month: 'ngày', quarter: 'tuần', year: 'tháng' })[c.kind], chart(w => columns(it, { w, h: H, label: 'Doanh thu' }), H), { tools, legend: legend([{ name: un, color: 'var(--accent)' }, { name: 'Mục tiêu', cls: 'tgl' }, ...(it.some(x => x.est) ? [{ name: 'Ước tính', cls: 'est' }] : [])]), table: table(['Kỳ', un, 'Mục tiêu', '% đạt', 'Pax', 'Bill', 'TA'], it.map(i => [esc(i.name), vnd(i.v), vnd(i.target), pct(i.v && i.target ? i.v / i.target : null), num(i.a.empty ? null : i.a.pax), num(i.a.bill), num(i.a.ta)])) });
 }
 function shifts({ D, os: [o], A, dates }) {
   const rs = D.shiftRows(o, A), has = rs.some(r => r.dt), L = dates.filter(d => D.calc(o, d)).map(d => D.rec(o, d).data).filter(x => hasHours(x, 'hp_')), hc = hourChart(D.out[o], L, 170), part = (k, t) => k < A.n ? chip(`${t} ${k}/${A.n} ngày`, 'warn') : '';
