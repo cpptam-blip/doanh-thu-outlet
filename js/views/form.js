@@ -63,6 +63,7 @@ export default function form(el, S, o, ST) {
     }
     if (wine) { const w = WINES.reduce((s, x) => s + n(q.g[x.id]), 0); if (w) q.g.wine = w; }
     for (const p of fix) { for (const k in q) if (k.startsWith(p)) delete q[k]; for (const k in v) if (k.startsWith(HK[p])) q[k] = v[k]; }
+    for (const k of ['focv', 'focn']) if (v[k]) q[k] = v[k];
     if (!op.urgent) for (const k of ['owner', 'due', 'ustatus']) delete op[k];
     return { data: q, ops: op, bad };
   };

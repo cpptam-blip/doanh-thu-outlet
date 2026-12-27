@@ -70,7 +70,7 @@ export function combine(files, pick, outOf) {
   for (const r of M.values()) {
     if (r.hours) { const h = r.hours; r.data.pos = Math.round(h.pos); r.data.vat = Math.round(h.vat); for (const k in h.hours) r.data['h_' + k] = Math.round(h.hours[k]); if (h.partner) r.notes.push('Chiết khấu đối tác giao hàng ' + Math.round(h.partner).toLocaleString('vi-VN') + ' ₫'); }
     if (r.bills) {
-      const b = r.bills, vn = v => Math.round(Math.abs(v)).toLocaleString('vi-VN') + ' ₫'; Object.assign(r.data, { pos: Math.round(b.pos), vat: Math.round(b.vat), pax: Math.round(b.pax), bill: b.bill }); for (const k in r.data) if (/^h_/.test(k)) delete r.data[k];
+      const b = r.bills, vn = v => Math.round(Math.abs(v)).toLocaleString('vi-VN') + ' ₫'; Object.assign(r.data, { pos: Math.round(b.pos), vat: Math.round(b.vat), pax: Math.round(b.pax), bill: b.bill, focv: Math.round(b.foc.v), focn: b.foc.n }); for (const k in r.data) if (/^h_/.test(k)) delete r.data[k];
       for (const [p, m] of [['h_', b.hours], ['hp_', b.hp], ['hb_', b.hb]]) for (const k in m) r.data[p + k] = Math.round(m[k]); for (const k of ['cash', 'trf', 'card', 'debt']) if (b.pays[k]) r.data[k] = Math.round(b.pays[k]);
       if (r.hours && Math.abs(r.hours.pos - b.pos) > 1) r.notes.push('Bảng kê và file theo thời gian lệch ' + vn(b.pos - r.hours.pos));
       if (b.pays.voucher) r.notes.push('Voucher ' + vn(b.pays.voucher) + ' chưa tính vào thanh toán'); if (b.fee) r.notes.push('CukCuk có tiền phí ' + vn(b.fee));

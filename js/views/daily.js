@@ -31,7 +31,7 @@ export function sheet(S, os, d) {
     if (a >= 0) h += `<div class="cas"><h3>Doanh thu theo giờ</h3>${chart(w => columns(H.slice(a, z + 1).map(x => ({ label: x.k + 'h', v: x.v || null, color: sColor(S0(x.k)), mark: x.v === top ? short(x.v).replace(' tr', '') : '', tip: `${x.k}:00 – ${x.k}:59\nDT++|${num(x.v)}\nTỷ trọng|${pct(x.v / A.dt)}${rec.data['hb_' + x.k] ? `\nBill|${num(rec.data['hb_' + x.k])}\nPax|${num(rec.data['hp_' + x.k])}` : ''}\nCa|${S0(x.k).name}` })), { w, h: 132, label: 'Doanh thu theo giờ' }), 132)}</div>`;
   }
   const y = A.pays;
-  h += `<div class="two a"><div><h3>Cơ cấu doanh thu</h3>${mixBars(A, all ? null : out, { groups: GROUPS, wines: WINES, amount: num })}</div><div><h3>Doanh thu</h3>${kv([['Tổng DT', num(A.gross), 1], ['Giảm giá', z(A.disc)], ['FOC', z(A.foc)], ['Phụ thu', z(A.sur)], ['Phí dịch vụ trong giá', z(A.svc)], ['VAT', z(A.vat)], ['DT thuần', num(A.net)], ['DT++', num(A.dt), 1]])}
+  h += `<div class="two a"><div><h3>Cơ cấu doanh thu</h3>${mixBars(A, all ? null : out, { groups: GROUPS, wines: WINES, amount: num })}</div><div><h3>Doanh thu</h3>${kv([['Tổng DT', num(A.gross), 1], ['Giảm giá', z(A.disc)], A.foc || !A.focn ? ['FOC', z(A.foc)] : 0, ['Phụ thu', z(A.sur)], ['Phí dịch vụ trong giá', z(A.svc)], ['VAT', z(A.vat)], ['DT thuần', num(A.net)], ['DT++', num(A.dt), 1], A.focn ? [`FOC (${num(A.focn)} hoá đơn huỷ)`, num(A.focv)] : 0])}
   <h3 style="margin-top:13px">Thanh toán</h3>${kv([y.card ? ['Thẻ', num(y.card)] : 0, y.trf ? ['Chuyển khoản', num(y.trf)] : 0, y.cardtrf || !(y.card || y.trf) ? ['Thẻ/CK', z(y.cardtrf)] : 0, ['Tiền mặt', z(y.cash)], ['Công nợ', z(y.debt)], ['Chi', z(y.exp)], ['Tổng', num(A.pay), 1]])}</div></div>`;
   if (!all) h += `<div data-items="${os[0]}"></div>`;
   if (!all && can && O) {

@@ -93,7 +93,8 @@ export function computeDay(data, out) {
   const add = (id, c) => { if (c.dt || c.pax || c.bill) { ca[id] = c; caDt += c.dt; caPax += c.pax; caBill += c.bill; } };
   for (const s of out.shifts || []) add(s.id, { dt: n(hr ? hr.r[s.id] : data['c_' + s.id]), pax: n(hp ? hp.r[s.id] : data['cp_' + s.id]), bill: n(hb ? hb.r[s.id] : data['cb_' + s.id]) });
   add('_', { dt: n(hr?.r._), pax: n(hp?.r._), bill: n(hb?.r._) });
-  return { hs, ca, caDt, caPax, caBill, gross: G, disc, foc, sur, svc, vat, net, calc, dt, pax, bill, pay, g, t };
+  const focv = n(data.focv), focn = n(data.focn); // FOC ghi bằng hoá đơn huỷ trên CukCuk: chỉ theo dõi, không tính vào doanh thu
+  return { focv, focn, hs, ca, caDt, caPax, caBill, gross: G, disc, foc, sur, svc, vat, net, calc, dt, pax, bill, pay, g, t };
 }
 const div = (a, b) => (b > 0 ? a / b : null);
 
@@ -184,14 +185,14 @@ export class Data {
   }
   // Cộng dồn tử và mẫu, sau đó mới chia
   agg(os, dates, { est = true, only } = {}) {
-    const a = { dt: 0, net: 0, gross: 0, pax: 0, bill: 0, disc: 0, foc: 0, sur: 0, svc: 0, vat: 0, calc: 0, n: 0, nEst: 0, days: 0, g: {}, t: {}, pays: {}, ca: {}, caDt: 0, caN: 0, bDt: 0, bPax: 0, bBev: 0, bFood: 0, pNet: 0, pPax: 0, bBill: 0 };
+    const a = { dt: 0, net: 0, gross: 0, pax: 0, bill: 0, disc: 0, foc: 0, focv: 0, focn: 0, sur: 0, svc: 0, vat: 0, calc: 0, n: 0, nEst: 0, days: 0, g: {}, t: {}, pays: {}, ca: {}, caDt: 0, caN: 0, bDt: 0, bPax: 0, bBev: 0, bFood: 0, pNet: 0, pPax: 0, bBill: 0 };
     for (const d of dates) {
       let any = false;
       for (const o of os) {
         if (only && !only(o, d)) continue;
         const x = this.calc(o, d);
         if (!x) { const e = est && this.est(o, d); if (e) { a.dt += e.dt; a.net += e.net; a.pax += e.pax; a.pNet += e.net; a.pPax += e.pax; a.nEst++; any = true; } continue; }
-        a.n++; any = true; for (const k of ['dt', 'net', 'gross', 'pax', 'bill', 'disc', 'foc', 'sur', 'svc', 'vat', 'calc']) a[k] += x[k];
+        a.n++; any = true; for (const k of ['dt', 'net', 'gross', 'pax', 'bill', 'disc', 'foc', 'focv', 'focn', 'sur', 'svc', 'vat', 'calc']) a[k] += x[k];
         for (const k in x.t) a.t[k] = (a.t[k] || 0) + x.t[k];
         for (const k of [...GROUPS, ...WINES]) a.g[k.id] = (a.g[k.id] || 0) + n(x.g[k.id]);
         const r = this.rec(o, d).data; for (const k of ['card', 'trf', 'cardtrf', 'cash', 'debt', 'exp']) a.pays[k] = (a.pays[k] || 0) + n(r[k]);

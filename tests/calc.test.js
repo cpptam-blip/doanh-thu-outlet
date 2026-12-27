@@ -65,6 +65,6 @@ const BF = (f = 'Tất cả', sum = 4400) => [['NHÀ HÀNG'], ['Địa chỉ: 1 
 const pb = parse(BF(), 'e.xls', [ok2]); assert.deepEqual([pb.kind, pb.o, pb.d, pb.pos, pb.vat, pb.pax, pb.bill, pb.voids, pb.foc.n], ['bills', 'KALA', '2026-12-05', 4400, 400, 9, 3, 1, 1]);
 const c2 = combine([pb, pf[1]], (o, g) => guessGroup(g), () => ok2).recs[0]; assert.ok(c2.notes.some(t => /02 thu dư 100/.test(t)));
 const j2 = join({ g: {}, pax: 1, cardtrf: 9, cash: 9, exp: 100, cp_d2: 3, c_d2: 1, h_9: 5 }, c2); assert.deepEqual([j2.pax, j2.bill, j2.cash, j2.trf, j2.card, j2.exp, j2.cardtrf, j2.cp_d2, j2.h_9, j2.hp_22], [9, 3, 1000, 200, 3200, 100, undefined, undefined, undefined, 2]);
-const x2 = computeDay(j2, ok2); assert.deepEqual([x2.ca.d2, x2.ca.d3, x2.caPax, x2.caBill], [{ dt: 2200, pax: 4, bill: 2 }, { dt: 2200, pax: 5, bill: 1 }, 9, 3]); // 22h chia đôi, tổng Pax và Bill giữ nguyên
+const x2 = computeDay(j2, ok2); assert.deepEqual([x2.focv, x2.focn, x2.dt], [9900, 1, 4400]); assert.deepEqual([x2.ca.d2, x2.ca.d3, x2.caPax, x2.caBill], [{ dt: 2200, pax: 4, bill: 2 }, { dt: 2200, pax: 5, bill: 1 }, 9, 3]); // 22h chia đôi, tổng Pax và Bill giữ nguyên
 assert.throws(() => parse(BF('A'), 'f.xls', [ok2]), /đang lọc/); assert.throws(() => parse(BF('Tất cả', 5), 'g.xls', [ok2]), /không khớp/);
 console.log('calc: ok');
