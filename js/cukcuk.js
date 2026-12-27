@@ -9,10 +9,14 @@ const txt = v => String(v ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
 // "51 Võ Nguyên Giáp, Phường..." → "51 võ nguyên giáp"
 const street = s => key(s).replace(/^địa chỉ\s*:\s*/, '').split(',')[0].trim();
 export const groupKey = s => key(s).replace(/^\d+\s*-\s*/, '');
-const RULES = [[/\bss\b|shisha|combo cocktail/, 'cct'], [/mocktail/, 'mocktail'], [/combo.*(beer|bia)/, 'cbeer'], [/combo.*(rượu|ruou|spirit|wine|vang)/, 'crum'], [/cocktail/, 'cocktail'], [/beer|bia/, 'beer'], [/spirit|rượu mạnh/, 'spirit'],
-  [/sparkling|champ/, 'sparkling'], [/wine|vang/, 'wine'], [/coffee|juice|cà phê|nước ép/, 'coffee'], [/soft|nước ngọt|nước suối/, 'soft'], [/food|món ăn|đồ ăn/, 'food'], [/souvenir/, 'souvenir'], [/towel|khác/, 'other']];
-export const guessGroup = s => { const k = groupKey(s); return RULES.find(([r]) => r.test(k))?.[1] || ''; };
-const wineOf = i => /RED/i.test(i.code) || /vang đỏ/i.test(i.name) ? 'red' : /ROS/i.test(i.code) || /vang hồng/i.test(i.name) ? 'rose' : /WHI|PRO/i.test(i.code) || /vang trắng|prosecco/i.test(i.name) ? 'white' : '';
+const RULES = [[/\bss\b|shisha|combo cocktail|\bcbmt\b/, 'cct'], [/mocktail/, 'mocktail'], [/(combo|\bcb\b).*(beer|bia)/, 'cbeer'], [/(combo|\bcb\b).*(rượu|ruou|spirit|wine|vang)/, 'crum'], [/cocktail/, 'cocktail'], [/beer|bia/, 'beer'], [/spirit|rượu mạnh/, 'spirit'],
+  [/sparkling|champ/, 'sparkling'], [/wine|vang/, 'wine'], [/coffee|juice|cà phê|nước ép/, 'coffee'], [/soft|nước ngọt|nước suối/, 'soft'], [/food|snack|món ăn|đồ ăn/, 'food'], [/souvenir/, 'souvenir'], [/towel|khăn|phụ thu|khác/, 'other']];
+// Nhóm "RƯỢU" của OTR gồm cả rượu mạnh và vang sủi nên phải xét từng món; món không nhận ra thì người import chọn
+const LIQUOR = [[/veuve|vernay|tosti|chiarli|lambr?u?sco|prosecco|champ|sparkling|mo[eë]t|chandon|\bcava\b|spumante|\basti\b|\bbrut\b/, 'sparkling'], [/vang|wine|chardon|cabernet|merlot|sauvignon|shiraz|pinot/, 'wine'],
+  [/j[aä]ger|jack daniel|olmeca|tequila|cuervo|patr[oó]n|don julio|1800|whisk|macallan|glen|chivas|johnnie|ballantine|jameson|jim beam|singleton|vodka|absolut|grey goose|belvedere|\bgin\b|beefeater|bombay|hendrick|monkey|tanqueray|\brum\b|bacardi|captain morgan|cognac|hennessy|martell|r[eé]my|baileys|kahlua|campari|sambuca/, 'spirit']];
+const itemKey = i => /^rượu( sinh nhật)?$/.test(groupKey(i.group)) ? i.group + ' › ' + i.name : i.group;
+export const guessGroup = s => { const k = groupKey(s), at = k.indexOf(' › '); if (at >= 0) return LIQUOR.find(([r]) => r.test(k.slice(at + 3)))?.[1] || ''; return RULES.find(([r]) => r.test(k))?.[1] || ''; };
+const wineOf = i => /\bred\b|vang đỏ/i.test(i.group) || /RED/i.test(i.code) || /vang đỏ/i.test(i.name) ? 'red' : /\bros[eé]|vang hồng/i.test(i.group) || /ROS/i.test(i.code) || /vang hồng/i.test(i.name) ? 'rose' : /\bwhite\b|vang trắng/i.test(i.group) || /WHI|PRO/i.test(i.code) || /vang trắng|prosecco/i.test(i.name) ? 'white' : '';
 
 // → null nếu không phải báo cáo CukCuk; { kind, d, o, file, ... } nếu đọc được
 export function parse(rows, file, outs) {
@@ -79,7 +83,7 @@ export function combine(files, pick, outOf) {
     }
     if (r.items) {
       const g = {}, wine = { red: 0, white: 0, rose: 0 }; let disc = 0, plain = true;
-      for (const i of r.items.items) { const t = pick(r.o, i.group); if (t === '-') continue; if (!t) { if (i.amount || i.disc) lost.add(i.group); continue; } g[t] = (g[t] || 0) + Math.round(i.amount); disc += i.disc; if (t === 'wine' && i.amount) { const w = wineOf(i); if (w) wine[w] += Math.round(i.amount); else plain = false; } }
+      for (const i of r.items.items) { const ik = itemKey(i), t = pick(r.o, ik); if (t === '-') continue; if (!t) { if (i.amount || i.disc) lost.add(ik); continue; } g[t] = (g[t] || 0) + Math.round(i.amount); disc += i.disc; if (t === 'wine' && i.amount) { const w = wineOf(i); if (w) wine[w] += Math.round(i.amount); else plain = false; } }
       if (outOf(r.o).wine_detail && plain) for (const w in wine) if (wine[w]) g[w] = wine[w];
       for (const k in g) if (!g[k]) delete g[k]; r.data.g = g; r.data.disc = Math.round(disc);
     }

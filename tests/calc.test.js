@@ -56,6 +56,7 @@ const jd = join({ g: { beer: 1 }, pax: 9, cash: 5, c_d2: 7, cp_d2: 3, h_9: 4 }, 
 const cx = computeDay(jd, ok2); assert.deepEqual([cx.ca.d2.dt, cx.ca.d3.dt, cx.ca._.dt, cx.caDt], [1100, 4400, 110, 5610]); // 22h chia đôi ở 22:30, 17h ngoài ca
 assert.throws(() => parse([...head('DOANH THU THEO THỜI GIAN', 'Giờ trong ngày', '01/12/2026', '05/12/2026')], 'c.xls', [ok2]), /nhiều ngày/); assert.equal(parse([['Ngày', 'Bia']], 'd.xls', [ok2]), null);
 assert.deepEqual(['26-SS COCKTAIL', '26-COCKTAIL', '26-MOCKTAIL', '26-SPIRITZ', '26-SPARKLING/CHAMPAGE', '26-COFFEE/JUICE', '26-Towels', 'Nhóm khác', 'COMBO BEER', 'ABC'].map(guessGroup), ['cct', 'cocktail', 'mocktail', 'spirit', 'sparkling', 'coffee', 'other', 'other', 'cbeer', '']);
+assert.deepEqual(['CB BIA', 'CB RƯỢU', 'CBMT', 'BAR SNACKS', 'KHĂN LẠNH', 'FRUIT JUICE', 'Jug Cocktail SS', 'RƯỢU › Rượu Jagermeister', 'RƯỢU › Rượu Veuve Du Vernay', 'RƯỢU › Tên lạ', 'RED WINE', 'BIA SINH NHẬT'].map(guessGroup), ['cbeer', 'crum', 'cct', 'food', 'other', 'coffee', 'cct', 'spirit', 'sparkling', '', 'wine', 'beer']);
 assert.deepEqual(['Shisha', 'SS cocktail', 'Combo Cocktail', 'Cocktail SS', 'Cocktail', 'Glass'].map(clean), ['SS Cocktail', 'SS Cocktail', 'SS Cocktail', 'SS Cocktail', 'Cocktail', 'Glass']);
 // Bảng kê hoá đơn: hoá đơn huỷ không tính, giờ lấy theo lúc thanh toán (số giả định)
 const bl = (t, no, v, p, m, note = '') => [t, '20:00 - 21:00', no, v, v / 1.1, 0, v / 11, 0, 0, 0, '', p, 'Ngồi tại bàn', 'A', ...m, 'A1', '', '', '', note];
