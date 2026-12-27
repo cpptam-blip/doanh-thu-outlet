@@ -97,6 +97,8 @@ export function computeDay(data, out) {
   return { focv, focn, hs, ca, caDt, caPax, caBill, gross: G, disc, foc, sur, svc, vat, net, calc, dt, pax, bill, pay, g, t };
 }
 const div = (a, b) => (b > 0 ? a / b : null);
+// Xem một kết quả cộng dồn theo DT thuần: nhóm món, ca, DT/Bill… quy về DT thuần theo tỷ lệ của từng ngày, từng outlet
+export const inKey = (a, key) => key === 'net' && a ? { ...a, ...a.nv } : a;
 
 export function checks(rec, out, ctx = {}) {
   const L = { ...LIMITS, ...(out.limits || {}) }, x = computeDay(rec.data, out), d = rec.data, err = [], warn = [];
@@ -185,7 +187,7 @@ export class Data {
   }
   // Cộng dồn tử và mẫu, sau đó mới chia
   agg(os, dates, { est = true, only } = {}) {
-    const a = { dt: 0, net: 0, gross: 0, pax: 0, bill: 0, disc: 0, foc: 0, focv: 0, focn: 0, sur: 0, svc: 0, vat: 0, calc: 0, n: 0, nEst: 0, days: 0, g: {}, t: {}, pays: {}, ca: {}, caDt: 0, caN: 0, bDt: 0, bPax: 0, bBev: 0, bFood: 0, pNet: 0, pPax: 0, bBill: 0 };
+    const a = { dt: 0, net: 0, gross: 0, pax: 0, bill: 0, disc: 0, foc: 0, focv: 0, focn: 0, sur: 0, svc: 0, vat: 0, calc: 0, n: 0, nEst: 0, days: 0, g: {}, t: {}, pays: {}, ca: {}, caDt: 0, caN: 0, bDt: 0, bPax: 0, bBev: 0, bFood: 0, pNet: 0, pPax: 0, bBill: 0, nv: { gross: 0, g: {}, t: {}, ca: {}, caDt: 0, bDt: 0, bBev: 0, bFood: 0 } }, w = a.nv;
     for (const d of dates) {
       let any = false;
       for (const o of os) {
@@ -193,17 +195,18 @@ export class Data {
         const x = this.calc(o, d);
         if (!x) { const e = est && this.est(o, d); if (e) { a.dt += e.dt; a.net += e.net; a.pax += e.pax; a.pNet += e.net; a.pPax += e.pax; a.nEst++; any = true; } continue; }
         a.n++; any = true; for (const k of ['dt', 'net', 'gross', 'pax', 'bill', 'disc', 'foc', 'focv', 'focn', 'sur', 'svc', 'vat', 'calc']) a[k] += x[k];
-        for (const k in x.t) a.t[k] = (a.t[k] || 0) + x.t[k];
-        for (const k of [...GROUPS, ...WINES]) a.g[k.id] = (a.g[k.id] || 0) + n(x.g[k.id]);
+        const kg = div(x.net, x.gross) || 0, kd = div(x.net, x.dt) || 0; w.gross += x.net; // tỷ lệ về DT thuần: từ Tổng DT và từ DT++
+        for (const k in x.t) { a.t[k] = (a.t[k] || 0) + x.t[k]; w.t[k] = (w.t[k] || 0) + x.t[k] * kg; }
+        for (const { id } of [...GROUPS, ...WINES]) { a.g[id] = (a.g[id] || 0) + n(x.g[id]); w.g[id] = (w.g[id] || 0) + n(x.g[id]) * kg; }
         const r = this.rec(o, d).data; for (const k of ['card', 'trf', 'cardtrf', 'cash', 'debt', 'exp']) a.pays[k] = (a.pays[k] || 0) + n(r[k]);
-        if (x.bill) { a.bBill += x.bill; a.bDt += x.dt; a.bPax += x.pax; a.bBev += x.t.bev; a.bFood += x.t.food; }
+        if (x.bill) { a.bBill += x.bill; a.bDt += x.dt; a.bPax += x.pax; a.bBev += x.t.bev; a.bFood += x.t.food; w.bDt += x.net; w.bBev += x.t.bev * kg; w.bFood += x.t.food * kg; }
         if (x.pax) { a.pNet += x.net; a.pPax += x.pax; }
-        if (x.caDt) { a.caN++; a.caDt += x.caDt; for (const k in x.ca) { const c = a.ca[o + '|' + k] ||= { dt: 0, pax: 0, bill: 0, pDt: 0, bDt: 0, n: 0 }, v = x.ca[k]; c.dt += v.dt; c.pax += v.pax; c.bill += v.bill; c.n++; if (v.pax) c.pDt += v.dt; if (v.bill) c.bDt += v.dt; } }
+        if (x.caDt) { a.caN++; for (const [r, q] of [[a, 1], [w, kd]]) { r.caDt += x.caDt * q; for (const k in x.ca) { const c = r.ca[o + '|' + k] ||= { dt: 0, pax: 0, bill: 0, pDt: 0, bDt: 0, n: 0 }, v = x.ca[k], m = v.dt * q; c.dt += m; c.pax += v.pax; c.bill += v.bill; c.n++; if (v.pax) c.pDt += m; if (v.bill) c.bDt += m; } } }
       }
       if (any) a.days++;
     }
     a.pay = Object.values(a.pays).reduce((s, v) => s + v, 0);
-    a.ta = div(a.pNet, a.pPax); a.perBill = div(a.bDt, a.bBill); a.kb = div(a.bPax, a.bBill); a.bevBill = div(a.bBev, a.bBill); a.foodBill = div(a.bFood, a.bBill);
+    a.ta = div(a.pNet, a.pPax); a.kb = div(a.bPax, a.bBill); for (const r of [a, w]) { r.perBill = div(r.bDt, a.bBill); r.bevBill = div(r.bBev, a.bBill); r.foodBill = div(r.bFood, a.bBill); }
     a.empty = a.n + a.nEst === 0; a.isEst = a.nEst > 0; if (!a.n) a.bill = null; return a;
   }
   // Các dòng theo ca của một outlet: ca đang dùng và ca cũ có số trong kỳ

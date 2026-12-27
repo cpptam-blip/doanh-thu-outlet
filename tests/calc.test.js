@@ -72,3 +72,7 @@ const x2 = computeDay(j2, ok2); assert.deepEqual([x2.focv, x2.focn, x2.dt], [990
 const j3 = join(j2, cb.recs[0]); assert.deepEqual([j3.h_18, j3.h_17, j3.hp_22], [1100, undefined, 2]);
 assert.throws(() => parse(BF('A'), 'f.xls', [ok2]), /đang lọc/); assert.throws(() => parse(BF('Tất cả', 5), 'g.xls', [ok2]), /không khớp/);
 console.log('calc: ok');
+// Xem theo DT thuần: nhóm món, ca, DT/Bill quy đủ về DT thuần; Pax, Bill giữ nguyên
+import { inKey } from '../js/calc.js';
+const rv = DC.agg(['KALA'], [...DC.day.keys()].map(k => k.slice(-10))), nv = inKey(rv, 'net'), add = o => Object.values(o).reduce((s, v) => s + v, 0), same = (a, b) => assert.ok(Math.abs(a - b) < 1e-6 * Math.max(1, b), a + ' ≠ ' + b);
+assert.ok(rv.n && rv.net !== rv.dt); assert.equal(inKey(rv, 'dt'), rv); same(add(nv.t), rv.net); same(nv.gross, rv.net); same(add(DC.shiftRows('KALA', nv).map(r => r.dt)), nv.caDt); assert.ok(nv.caDt < rv.caDt); assert.equal(nv.pax, rv.pax); assert.deepEqual(DC.shiftRows('KALA', nv).map(r => r.pax), DC.shiftRows('KALA', rv).map(r => r.pax));

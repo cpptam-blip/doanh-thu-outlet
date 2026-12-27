@@ -1,5 +1,5 @@
 import { ctx, delta, forecastAll, buckets, PREV, mk, caBar, caTable, hourChart } from './common.js';
-import { hasHours } from '../calc.js';
+import { hasHours, inKey } from '../calc.js';
 import { esc, short, vnd, num, pct, dec, dm, dmy, axis } from '../fmt.js';
 import { card, chart, table, legend, chip, paint, $, $$ } from '../ui.js';
 import { fillTop, fillGroups } from './items.js';
@@ -7,13 +7,13 @@ import { columns, lines, spark } from '../charts.js';
 
 const SEL = { top: 'ALL', time: 'ALL', grp: 'ALL' }; // outlet đang chọn ở từng phần
 export default function (el, S) {
-  const c = ctx(S), { D, os, A, key } = c, est = A.isEst, un = S.q.m === 'net' ? 'DT thuần' : 'DT++', bs = buckets(c.kind, c.d);
-  const ser = f => bs.map(b => { const a = D.agg(os, b.dates); return a.empty ? null : f(a); });
-  const kpi = (l, v, k, f) => `<div class="kpi"><span class="l">${l}</span><span class="v">${v}</span><div class="r">${delta(c.prev, k, '')}</div>${spark(ser(f))}</div>`;
+  const c = ctx(S), { D, os, key } = c, V = a => inKey(a, key), A = V(c.A), prev = c.prev && { cur: V(c.prev.cur), base: V(c.prev.base) }, est = A.isEst, un = S.q.m === 'net' ? 'DT thuần' : 'DT++', bs = buckets(c.kind, c.d);
+  const ser = f => bs.map(b => { const a = V(D.agg(os, b.dates)); return a.empty ? null : f(a); });
+  const kpi = (l, v, k, f) => `<div class="kpi"><span class="l">${l}</span><span class="v">${v}</span><div class="r">${delta(prev, k, '')}</div>${spark(ser(f))}</div>`;
   const pw = c.whole ? c.v / c.whole : null, pt = c.toDate ? c.v / c.toDate : null, done = !c.last || c.last >= c.P.to;
   const hero = `<div class="kpi hero"><span class="l">${un} · ${S.label(c.kind, c.d)} ${est ? chip(A.n ? 'Gồm ước tính' : 'Ước tính') : ''}</span><span class="v">${c.v == null ? '–' : short(c.v)}${c.whole ? ` <small>trên ${short(c.whole)}</small>` : ''}</span><div class="r">${delta(c.prev, key, 'so với ' + PREV[c.kind])}${c.kind === 'year' ? '' : delta(c.yoy, key, 'so với cùng kỳ')}</div>
     ${c.whole ? `<div class="meter"><i style="width:${Math.min(100, (pw || 0) * 100)}%"></i>${!done && c.toDate ? `<u style="left:${c.toDate / c.whole * 100}%"></u>` : ''}</div><div class="r" style="justify-content:space-between"><span><b>${pct(pw)}</b> mục tiêu</span>${!done && pt != null ? chip(pct(pt) + ' so với tiến độ', pt >= 1 ? 'good' : pt >= 0.9 ? 'warn' : 'bad') : ''}</div>` : ''}</div>`;
-  let h = `<div class="kpis">${hero}${kpi('Pax', num(A.empty ? null : A.pax), 'pax', a => a.pax)}${kpi('Bill', num(A.isEst ? null : A.bill), 'bill', a => a.isEst ? null : a.bill)}${kpi('TA / khách', num(A.ta), 'ta', a => a.ta)}${kpi('DT / Bill', num(A.isEst ? null : A.perBill), 'perBill', a => a.isEst ? null : a.perBill)}</div><div class="grid">`;
+  let h = `<div class="kpis">${hero}${kpi('Pax', num(A.empty ? null : A.pax), 'pax', a => a.pax)}${kpi('Bill', num(A.isEst ? null : A.bill), 'bill', a => a.isEst ? null : a.bill)}${kpi('TA / khách', num(A.ta), 'ta', a => a.ta)}${kpi((key === 'net' ? 'DT thuần' : 'DT') + ' / Bill', num(A.isEst ? null : A.perBill), 'perBill', a => a.isEst ? null : a.perBill)}</div><div class="grid">`;
   if (c.kind === 'year') h += year(S, c);
 
   // Tiến độ lũy kế
@@ -33,7 +33,7 @@ export default function (el, S) {
   if (os.length > 1) {
     const rows = D.ids.map(o => { const x = ctx(S, [o]); return { o, x, p: x.whole ? x.v / x.whole : null, q: x.toDate ? x.v / x.toDate : null }; }).filter(r => r.x.v != null).sort((a, b) => (b.q ?? -1) - (a.q ?? -1) || b.x.v - a.x.v);
     h += `<div class="s6">${card(rows.some(r => r.p != null) ? 'Outlet so với mục tiêu' : 'Doanh thu theo outlet', rows.length ? `<div class="rows">${rows.map(r => `<div class="row"><div class="h"><span><i style="background:${esc(D.out[r.o].color)}"></i>${esc(D.out[r.o].name)}</span><span>${short(r.x.v)}</span></div><div class="meter"><i style="width:${Math.min(100, (r.p ?? r.x.v / Math.max(...rows.map(y => y.x.v))) * 100)}%;background:${esc(D.out[r.o].color)}"></i>${r.x.whole && r.x.last < r.x.P.to ? `<u style="left:${r.x.toDate / r.x.whole * 100}%"></u>` : ''}</div><div class="f"><span>${r.p == null ? pct(r.x.v / rows.reduce((s, y) => s + y.x.v, 0)) + ' tổng' : `${pct(r.p)} / ${short(r.x.whole)}`}</span><span>${r.q == null ? '' : chip(pct(r.q) + ' so với tiến độ', r.q >= 1 ? 'good' : r.q >= .9 ? 'warn' : 'bad')}</span></div></div>`).join('')}</div>` : '<p class="empty">Chưa có số liệu</p>')}</div>`;
-  } else h += `<div class="s6">${shifts(c)}</div>`;
+  } else h += `<div class="s6">${shifts(c, A, un)}</div>`;
   h += '<div class="s6" data-sec="top"></div>';
   if (c.kind === 'month' || c.kind === 'quarter') h += year(S, c);
 
@@ -42,7 +42,7 @@ export default function (el, S) {
   // Ba phần này chọn outlet riêng khi đang xem Tất cả
   const DRAW = {
     top: (box, x, tools) => { box.innerHTML = card('Top 10 món bán chạy ' + S.label(pk, c.d).toLowerCase(), '<div data-in><p class="empty">…</p></div>', { tools }); return fillTop($('[data-in]', box), S, x, pc.P.from, pc.P.to); },
-    grp: (box, x, tools) => { const a = x === os ? A : D.agg(x, c.dates), has = a.isEst && a.gross ? c.dates.filter(d => x.some(o => D.calc(o, d))) : []; box.innerHTML = card('Doanh thu theo nhóm món', '<div data-in></div>', { tools: (has.length ? chip(dm(has[0]) + ' – ' + dm(has.at(-1))) : '') + tools }); return fillGroups($('[data-in]', box), S, x, c.P.from, c.P.to, a); },
+    grp: (box, x, tools) => { const a = x === os ? A : V(D.agg(x, c.dates)), has = a.isEst && a.gross ? c.dates.filter(d => x.some(o => D.calc(o, d))) : []; box.innerHTML = card('Doanh thu theo nhóm món', '<div data-in></div>', { tools: (has.length ? chip(dm(has[0]) + ' – ' + dm(has.at(-1))) : '') + tools }); return fillGroups($('[data-in]', box), S, x, c.P.from, c.P.to, a); },
     time: (box, x, tools) => { box.innerHTML = overTime(S, x === os ? c : ctx(S, x), bs, un, tools); paint(); }
   };
   const drawSec = k => {
@@ -57,9 +57,9 @@ function overTime(S, c, bs, un, tools) {
   const it = bs.map(b => { const a = D.agg(os, b.dates), tt = c.T(b.dates), v = a.empty ? null : a[key]; return { label: b.label, v, target: tt, est: a.isEst && !a.n, hl: c.kind === 'day' && b.d === c.d, dim: c.kind === 'day' && b.d !== c.d, go: b.dates.length === 1 && a.n ? S.link('daily', { ...one, d: b.d }) : c.kind === 'year' ? S.link('overview', { ...one, p: 'month', d: b.d }) : '', name: b.name, a, tip: `${b.name}\n${un}|${mk(v)}${tt ? `\nMục tiêu|${mk(tt)}\nĐạt|${pct(v == null ? null : v / tt)}` : ''}\nPax|${num(a.empty ? null : a.pax)}` }; });
   return card(c.kind === 'day' ? '14 ngày gần nhất' : 'Doanh thu theo ' + ({ week: 'ngày', month: 'ngày', quarter: 'tuần', year: 'tháng' })[c.kind], chart(w => columns(it, { w, h: H, label: 'Doanh thu' }), H), { tools, legend: legend([{ name: un, color: 'var(--accent)' }, { name: 'Mục tiêu', cls: 'tgl' }, ...(it.some(x => x.est) ? [{ name: 'Ước tính', cls: 'est' }] : [])]), table: table(['Kỳ', un, 'Mục tiêu', '% đạt', 'Pax', 'Bill', 'TA'], it.map(i => [esc(i.name), vnd(i.v), vnd(i.target), pct(i.v && i.target ? i.v / i.target : null), num(i.a.empty ? null : i.a.pax), num(i.a.bill), num(i.a.ta)])) });
 }
-function shifts({ D, os: [o], A, dates }) {
-  const rs = D.shiftRows(o, A), has = rs.some(r => r.dt), L = dates.filter(d => D.calc(o, d)).map(d => D.rec(o, d).data).filter(x => hasHours(x, 'hp_')), hc = hourChart(D.out[o], L, 170), part = (k, t) => k < A.n ? chip(`${t} ${k}/${A.n} ngày`, 'warn') : '';
-  return card('Doanh thu theo ca', has ? `<div class="cam">${caBar(rs)}${caTable(rs)}</div>` : '<p class="empty">Chưa có số theo ca</p>', { tools: has ? part(A.caN, 'Có số') : '' }).replace('</section>', `<div class="hrs"><header><h2>Doanh thu theo giờ khách vào</h2>${hc && L.length !== A.caN ? part(L.length, 'Có số') : ''}</header>${hc || '<p class="empty">Chưa có số theo giờ</p>'}</div></section>`);
+function shifts({ D, os: [o], dates, key }, A, un) {
+  const rs = D.shiftRows(o, A), has = rs.some(r => r.dt), L = dates.filter(d => D.calc(o, d)).map(d => ({ ...D.calc(o, d), data: D.rec(o, d).data })).filter(x => hasHours(x.data, 'hp_')), hc = hourChart(D.out[o], L, 170, key), part = (k, t) => k < A.n ? chip(`${t} ${k}/${A.n} ngày`, 'warn') : '';
+  return card('Doanh thu theo ca', has ? `<div class="cam">${caBar(rs)}${caTable(rs, { un })}</div>` : '<p class="empty">Chưa có số theo ca</p>', { tools: has ? part(A.caN, 'Có số') : '' }).replace('</section>', `<div class="hrs"><header><h2>Doanh thu theo giờ khách vào</h2>${hc && L.length !== A.caN ? part(L.length, 'Có số') : ''}</header>${hc || '<p class="empty">Chưa có số theo giờ</p>'}</div></section>`);
 }
 // Bảng 12 tháng của năm đang xem
 function year(S, { D, os, key, d }) {
