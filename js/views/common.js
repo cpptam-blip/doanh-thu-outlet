@@ -1,6 +1,7 @@
-import { period, range, prevDate, lastYear, daysIn, dow, addDays, ymOf, TYPES, hours } from '../calc.js';
+import { period, range, prevDate, lastYear, daysIn, dow, addDays, ymOf, TYPES, hours, n, hourAt, shiftAt, OUT } from '../calc.js';
 import { pct, short, vnd, num, dm, dmy, DOW, esc } from '../fmt.js';
-import { chip } from '../ui.js';
+import { chip, chart } from '../ui.js';
+import { columns } from '../charts.js';
 export const TC = { bev: '#257de0', combo: '#f47230', cct: '#00b894', food: '#f2a600', souvenir: '#ee7fac', other: '#6a4ce2' };
 export const SC = ['#d98a00', '#257de0', '#0a9b6c', '#7a3fb5', '#d9482b'];
 export const sColor = s => s.c < 0 ? '#8a94a3' : SC[(s.c || 0) % SC.length];
@@ -10,6 +11,11 @@ export const caBar = rs => `<div class="cabar" aria-hidden="true">${rs.filter(r 
 export function caTable(rs, { days } = {}) {
   const t = rs.reduce((a, r) => ({ dt: a.dt + r.dt, pax: a.pax + r.pax, bill: a.bill + r.bill }), { dt: 0, pax: 0, bill: 0 }), v = x => x ? num(x) : '–', px = t.pax > 0, bl = t.bill > 0, on = (c, s) => c ? s : '';
   return `<div class="scroll"><table class="catb"><thead><tr><th class="l">Ca</th><th class="l">Khung giờ</th><th>DT++</th><th>Tỷ trọng</th>${days ? '<th>DT++/ngày</th>' : ''}${on(px, '<th>Pax</th>')}${on(bl, '<th>Bill</th>')}${on(px, '<th>DT++/khách</th>')}${on(bl, '<th>DT++/Bill</th>')}</tr></thead><tbody>${rs.map(r => `<tr><td class="l">${sName(r.s)}</td><td class="l">${hours(r.s)}</td><td>${v(r.dt)}</td><td>${r.dt ? pct(r.dt / t.dt) : '–'}</td>${days ? `<td>${v(r.dt / days)}</td>` : ''}${on(px, `<td>${v(r.pax)}</td>`)}${on(bl, `<td>${v(r.bill)}</td>`)}${on(px, `<td>${num(r.perPax)}</td>`)}${on(bl, `<td>${num(r.perBill)}</td>`)}</tr>`).join('')}</tbody><tfoot><tr><td class="l">Tổng</td><td></td><td>${num(t.dt)}</td><td>100%</td>${days ? `<td>${num(t.dt / days)}</td>` : ''}${on(px, `<td>${v(t.pax)}</td>`)}${on(bl, `<td>${v(t.bill)}</td>`)}${on(px, '<td></td>')}${on(bl, '<td></td>')}</tr></tfoot></table></div>`;
+}
+// Biểu đồ doanh thu theo giờ của một outlet, cộng các ngày trong L (rev_daily.data); '' nếu không có số theo giờ
+export function hourChart(out, L, h = 132) {
+  const sum = p => k => L.reduce((s, x) => s + n(x[p + k]), 0), H = [...Array(24)].map((_, i) => (i + 7) % 24).map(k => ({ k, v: sum('h_')(k), b: sum('hb_')(k), x: sum('hp_')(k) })), a = H.findIndex(x => x.v), z = H.findLastIndex(x => x.v), top = Math.max(...H.map(x => x.v)), tot = H.reduce((s, x) => s + x.v, 0), ca = k => shiftAt(out, hourAt(k)) || OUT; if (a < 0) return '';
+  return chart(w => columns(H.slice(a, z + 1).map(x => ({ label: x.k + 'h', v: x.v || null, color: sColor(ca(x.k)), mark: x.v === top ? short(x.v).replace(' tr', '') : '', tip: `${x.k}:00 – ${x.k}:59\nDT++|${num(x.v)}\nTỷ trọng|${pct(x.v / tot)}${x.b ? `\nBill|${num(x.b)}\nPax|${num(x.x)}` : ''}\nCa|${ca(x.k).name}` })), { w, h, label: 'Doanh thu theo giờ' }), h);
 }
 export const PREV = { day: 'tuần trước', week: 'tuần trước', month: 'tháng trước', quarter: 'quý trước', year: 'năm trước' };
 // Bối cảnh tính toán của một kỳ

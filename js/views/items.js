@@ -1,0 +1,38 @@
+// Món bán của một kỳ trong Tổng quan: Top 10 món và Doanh thu theo nhóm món
+import { GROUPS, WINES, range } from '../calc.js';
+import { fieldOf } from '../cukcuk.js';
+import { esc, num, pct } from '../fmt.js';
+import { chip, $, $$ } from '../ui.js';
+
+let by = 'qty'; // cách xếp hạng đang chọn
+// "Corona/ Bia Corona" → "Corona"; "Rượu Pha Chế/ AB X" và "Rượu X/ Rượu mạnh" → phần tên riêng
+const GEN = /^(rượu pha chế|rượu mạnh|rượu mùi|đồ uống không cồn)$/i;
+export const shortName = s => { const [a, b] = s.split('/').map(x => x.trim()); return a && !(b && GEN.test(a)) ? a : b || a; };
+const load = (S, os, a, z) => (S.itemCache ||= {})[[os, a, z].join('|')] ||= S.api.itemSum(os, a, z).catch(e => { S.itemCache = {}; throw e; });
+// Outlet nào còn ngày chưa có file theo món thì ghi rõ
+const cover = (S, os, a, z, R) => { const L = os.map(o => [o, R.days[o] || 0, range(a, z).filter(d => S.D.calc(o, d)).length]).filter(x => x[1] < x[2]); return L.length ? `<div class="tools">${L.map(([o, n, t]) => chip(os.length > 1 ? `${o}: ${n}/${t} ngày` : `Chi tiết món: ${n}/${t} ngày`, 'warn')).join('')}</div>` : ''; };
+const rowsOf = (S, R) => { const im = Object.fromEntries(S.raw.itemMap.map(m => [m.o + '|' + m.key, m.field])); return R.items.map(([o, code, name, unit, qty, amt, disc, group]) => ({ o, code, name, unit, qty, amt, disc, f: fieldOf(im, o, { code, name, unit, group }) })).filter(i => i.f !== '-'); };
+
+export async function fillTop(box, S, os, a, z) {
+  const R = await load(S, os, a, z); if (!box.isConnected) return;
+  // Món tặng và nhóm Khác (khăn lạnh, phụ thu) không xếp hạng
+  const L = rowsOf(S, R).filter(i => i.amt > 0 && i.f !== 'other'), many = os.length > 1;
+  const draw = () => {
+    const X = [...L].sort((p, q) => q[by] - p[by] || q.amt - p.amt).slice(0, 10), mx = X[0]?.[by] || 1;
+    box.innerHTML = X.length ? `<div class="tools topt"><div class="seg" role="group" aria-label="Xếp theo">${[['qty', 'Số lượng'], ['amt', 'Doanh thu']].map(([k, t]) => `<button type="button" data-by="${k}" aria-pressed="${by === k}">${t}</button>`).join('')}</div>${cover(S, os, a, z, R)}</div>
+    <ol class="top10">${X.map((i, k) => `<li><b>${k + 1}</b><div><div class="n"><span>${many ? `<i style="background:${esc(S.D.out[i.o].color)}"></i>` : ''}${esc(shortName(i.name))}</span>${many ? `<small>${esc(i.o)}</small>` : ''}</div><div class="meter"><i style="width:${i[by] / mx * 100}%${many ? ';background:' + esc(S.D.out[i.o].color) : ''}"></i></div></div><span>${num(i.qty)} <small>${esc(i.unit.toLowerCase())}</small></span><span>${num(i.amt)}</span></li>`).join('')}</ol>` : '<p class="empty">Chưa có chi tiết món</p>';
+    for (const b of $$('[data-by]', box)) b.onclick = () => { by = b.dataset.by; draw(); $(`[data-by="${by}"]`, box).focus(); };
+  };
+  draw();
+}
+// Tổng nhóm lấy từ số liệu ngày (đủ mọi ngày); mở từng nhóm để xem các món
+export async function fillGroups(box, S, os, a, z, A) {
+  const T = A.gross, many = os.length > 1, gs = GROUPS.map(g => ({ ...g, v: A.g[g.id] || 0 })).filter(g => g.v > 0).sort((p, q) => q.v - p.v); if (!gs.length) { box.innerHTML = '<p class="empty">Chưa có số liệu</p>'; return; }
+  const draw = (L, note = '') => {
+    box.innerHTML = `${note ? `<div class="tools topt">${note}</div>` : ''}<div class="grp">${gs.map(g => {
+      const xs = L.filter(i => i.f === g.id && (i.amt || i.qty)).sort((p, q) => q.amt - p.amt), w = g.id === 'wine' ? WINES.filter(x => A.g[x.id] > 0) : [], line = `<span>${esc(g.name).replace('/', '/<wbr>')}</span><span>${xs.length ? xs.length + ' món' : ''}</span><b>${num(g.v)}</b><span>${pct(g.v / T)}</span><u style="width:${g.v / gs[0].v * 100}%"></u>`;
+      return xs.length ? `<details><summary>${line}</summary>${w.length ? `<p class="muted">${w.map(x => `${x.name} ${num(A.g[x.id])}`).join(' · ')}</p>` : ''}<div class="scroll"><table><thead><tr>${many ? '<th class="l">Outlet</th>' : ''}<th class="l">Tên món</th><th class="l">ĐVT</th><th>SL</th><th>Doanh thu</th></tr></thead><tbody>${xs.map(i => `<tr>${many ? `<td class="l">${esc(i.o)}</td>` : ''}<td class="l wrap">${esc(shortName(i.name))}</td><td class="l">${esc(i.unit)}</td><td>${num(i.qty)}</td><td>${num(i.amt)}</td></tr>`).join('')}</tbody></table></div></details>` : `<div class="g0">${line}</div>`;
+    }).join('')}</div>`;
+  };
+  draw([]); const R = await load(S, os, a, z); if (box.isConnected) draw(rowsOf(S, R), cover(S, os, a, z, R));
+}

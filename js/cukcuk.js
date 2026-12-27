@@ -20,6 +20,8 @@ const itemKey = i => /^rượu( sinh nhật)?$/.test(groupKey(i.group)) ? i.grou
 export const guessGroup = s => { const k = groupKey(s), at = k.indexOf(' › '); if (at >= 0) return LIQUOR.find(([r]) => r.test(k.slice(at + 3)))?.[1] || ''; return RULES.find(([r]) => r.test(k))?.[1] || ''; };
 const wineOf = i => /\bred\b|vang đỏ/i.test(i.group) || /RED/i.test(i.code) || /vang đỏ/i.test(i.name) ? 'red' : /\bros[eé]|vang hồng/i.test(i.group) || /ROS/i.test(i.code) || /vang hồng/i.test(i.name) ? 'rose' : /\bwhite\b|vang trắng/i.test(i.group) || /WHI|PRO/i.test(i.code) || /vang trắng|prosecco/i.test(i.name) ? 'white' : '';
 
+// Nhóm của app cho một món: theo ghép tay đã lưu (im: 'outlet|nhóm' → mã), nếu không thì tự nhận theo tên
+export const fieldOf = (im, o, i) => { const k = itemKey({ ...i, group: groupOf(o, i) }); return im[o + '|' + groupKey(k)] ?? guessGroup(k); };
 // → null nếu không phải báo cáo CukCuk; { kind, d, o, file, ... } nếu đọc được
 export function parse(rows, file, outs) {
   const top = rows.slice(0, 12).map(r => (r || []).map(txt).filter(Boolean).join(' ')), title = top.findIndex(s => /^(doanh thu theo (thời gian|mặt hàng)|bảng kê h(óa|oá) đơn)/i.test(s)); if (title < 0) return null;
