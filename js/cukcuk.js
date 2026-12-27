@@ -1,5 +1,7 @@
-// Đọc hai báo cáo xuất từ CukCuk: "Doanh thu theo thời gian" (giờ trong ngày) và "Doanh thu theo mặt hàng" (tên món).
-// Mỗi file là một ngày của một outlet. File theo thời gian cho DT++, VAT và từng giờ; file theo món cho nhóm hàng và khuyến mại.
+// Đọc ba báo cáo xuất từ CukCuk, mỗi file là một ngày của một outlet:
+// "Bảng kê hoá đơn" cho DT++, VAT, Pax, Bill, thanh toán và từng giờ (theo giờ thanh toán); "Doanh thu theo mặt hàng" cho nhóm hàng và khuyến mại;
+// "Doanh thu theo thời gian" cho DT++, VAT và từng giờ khi không có bảng kê.
+// Tên, số điện thoại khách và ghi chú trong bảng kê không được lưu.
 import { key, toNum, toDate } from './importer.js';
 import { GROUPS, isCa } from './calc.js';
 
@@ -14,13 +16,15 @@ const wineOf = i => /RED/i.test(i.code) || /vang đỏ/i.test(i.name) ? 'red' : 
 
 // → null nếu không phải báo cáo CukCuk; { kind, d, o, file, ... } nếu đọc được
 export function parse(rows, file, outs) {
-  const top = rows.slice(0, 12).map(r => (r || []).map(txt).filter(Boolean).join(' ')), title = top.findIndex(s => /^doanh thu theo (thời gian|mặt hàng)/i.test(s)); if (title < 0) return null;
-  const kind = /thời gian/i.test(top[title]) ? 'hours' : 'items', span = top.join('\n').match(/Từ ngày (\d{1,2}\/\d{1,2}\/\d{4}) đến ngày (\d{1,2}\/\d{1,2}\/\d{4})/i), by = (top.find(s => /thống kê theo/i.test(s)) || '').replace(/.*thống kê theo\s*:\s*/i, '');
+  const top = rows.slice(0, 12).map(r => (r || []).map(txt).filter(Boolean).join(' ')), title = top.findIndex(s => /^(doanh thu theo (thời gian|mặt hàng)|bảng kê h(óa|oá) đơn)/i.test(s)); if (title < 0) return null;
+  const kind = /^bảng kê/i.test(top[title]) ? 'bills' : /thời gian/i.test(top[title]) ? 'hours' : 'items', span = top.join('\n').match(/Từ ngày (\d{1,2}\/\d{1,2}\/\d{4}) đến ngày (\d{1,2}\/\d{1,2}\/\d{4})/i), by = (top.find(s => /thống kê theo/i.test(s)) || '').replace(/.*thống kê theo\s*:\s*/i, '');
   if (!span) throw new Error(`${file}: không thấy dòng "Từ ngày … đến ngày …"`);
   if (span[1] !== span[2]) throw new Error(`${file}: file gồm nhiều ngày (${span[1]} – ${span[2]}). Trên CukCuk hãy xuất từng ngày.`);
-  const want = kind === 'hours' ? 'Giờ trong ngày' : 'Tên món'; if (!key(by).startsWith(key(want))) throw new Error(`${file}: trên CukCuk hãy chọn "Thống kê theo: ${want}"`);
+  const want = kind === 'hours' ? 'Giờ trong ngày' : 'Tên món'; if (kind !== 'bills' && !key(by).startsWith(key(want))) throw new Error(`${file}: trên CukCuk hãy chọn "Thống kê theo: ${want}"`);
   const limited = top.join(' ').match(/(Nhóm thực đơn|Loại mặt hàng): (?!Tất cả)([^:]+)/i); if (limited) throw new Error(`${file}: file đang lọc ${limited[1].toLowerCase()}. Hãy xuất với lựa chọn "Tất cả".`);
+  const part = kind === 'bills' && rows.slice(title, 10).flat().map(txt).map(s => s.match(/^(Hình thức PV|Khu vực|NV thu ngân|NV phục vụ|Đối tác giao hàng)\s*:(?!\s*Tất cả)(.+)/i)).find(Boolean); if (part) throw new Error(`${file}: file đang lọc ${part[1]}. Hãy xuất với lựa chọn "Tất cả".`);
   const adr = top.find(s => /^địa chỉ/i.test(s)), o = adr && outs.find(x => x.address && street(x.address) === street(adr))?.id || null, R = { kind, file, d: toDate(span[1]), o, address: adr ? adr.replace(/^địa chỉ\s*:\s*/i, '') : '' };
+  if (kind === 'bills') return bills(rows, title, R);
   const h = rows.findIndex((r, i) => i > title && r && key(r[0]) === (kind === 'hours' ? 'giờ' : 'stt')); if (h < 0) throw new Error(`${file}: không thấy dòng tiêu đề bảng`);
   const names = [0, 1].map(k => (rows[h + k] || []).map(key)), col = (...ns) => { for (const n of ns) for (const l of names) { const i = l.indexOf(n); if (i >= 0) return i; } return -1; }, need = (n, i) => { if (i < 0) throw new Error(`${file}: thiếu cột "${n}"`); return i; }, val = v => toNum(v) || 0;
   if (kind === 'hours') {
@@ -34,28 +38,58 @@ export function parse(rows, file, outs) {
   return R;
 }
 
+const PAYS = [[/tiền mặt/, 'cash'], [/nợ/, 'debt'], [/voucher/, 'voucher'], [/chuyển khoản|qr|momo|zalo|vnpay|ví/, 'trf'], [/./, 'card']];
+function bills(rows, title, R) {
+  const { file } = R, name = v => key(v).split('(')[0].trim(), h = rows.findIndex((r, i) => i > title && r && r.some(v => /^số h(óa|oá) đơn$/.test(name(v)))); if (h < 0) throw new Error(`${file}: không thấy dòng tiêu đề bảng`);
+  const A = (rows[h] || []).map(name), B = (rows[h + 1] || []).map(name), need = (n, i) => { if (i < 0) throw new Error(`${file}: thiếu cột "${n}"`); return i; }, val = v => toNum(v) || 0;
+  const cD = need('Ngày', A.indexOf('ngày')), cT = need('Giờ vào - ra', A.indexOf('giờ vào - ra')), cN = A.findIndex(x => /^số h(óa|oá) đơn$/.test(x)), cP = need('Số người', A.indexOf('số người')), cG = need('Ghi chú', A.indexOf('ghi chú'));
+  const cS = need('Tổng', B.indexOf('tổng')), cV = need('Tiền thuế GTGT', B.indexOf('tiền thuế gtgt')), cF = B.indexOf('tiền phí'), p0 = need('Khách hàng/đối tác thanh toán', A.indexOf('khách hàng/đối tác thanh toán')), p1 = A.findIndex((x, i) => i > p0 && x);
+  const pays = B.map((x, i) => ({ i, f: x && i >= p0 && (p1 < 0 || i < p1) ? PAYS.find(([r]) => r.test(x))[1] : '' })).filter(x => x.f);
+  Object.assign(R, { pos: 0, net: 0, vat: 0, fee: 0, pax: 0, bill: 0, hours: {}, hp: {}, hb: {}, pays: {}, voids: 0, foc: { n: 0, v: 0 }, odd: [] }); let total = null;
+  for (const r of rows.slice(h + 2)) {
+    if (!r) continue; const no = txt(r[cN]), v = val(r[cS]); if (!no) { if (toNum(r[cS]) !== null) total = v; continue; }
+    const note = txt(r[cG]); if (/^đã h(ủy|uỷ)/i.test(note)) { R.voids++; if (/\bFOC\b/i.test(note)) { R.foc.n++; R.foc.v += v; } continue; }
+    const t = typeof r[cD] === 'number' ? Math.floor(r[cD] % 1 * 24 + 1e-6) : +(txt(r[cT]).match(/-\s*(\d{1,2}):\d{2}/)?.[1] ?? NaN); if (!(t >= 0 && t < 24)) throw new Error(`${file}: không đọc được giờ của hoá đơn ${no}`);
+    const pax = val(r[cP]); let paid = 0; R.pos += v; R.vat += val(r[cV]); if (cF >= 0) R.fee += val(r[cF]); R.pax += pax; R.bill++;
+    R.hours[t] = (R.hours[t] || 0) + v; R.hp[t] = (R.hp[t] || 0) + pax; R.hb[t] = (R.hb[t] || 0) + 1;
+    for (const p of pays) { const m = val(r[p.i]); if (m) { R.pays[p.f] = (R.pays[p.f] || 0) + m; paid += m; } } if (Math.abs(paid - v) >= 1) R.odd.push([no, paid - v]);
+  }
+  if (!R.bill) throw new Error(`${file}: không có hoá đơn nào`); if (total !== null && Math.abs(total - R.pos) > 1) throw new Error(`${file}: tổng các hoá đơn không khớp dòng tổng của CukCuk`);
+  R.net = R.pos - R.vat; return R;
+}
+
 // Gộp các file theo outlet và ngày. pick(o, nhóm) → mã nhóm của app, '-' là không tính
 export function combine(files, pick, outOf) {
   const M = new Map(), lost = new Set();
   for (const f of files) {
     if (!f.o) continue; const k = f.o + '|' + f.d, r = M.get(k) || M.set(k, { o: f.o, d: f.d, files: [], notes: [], errs: [], data: {} }).get(k); r.files.push(f.kind);
     if (f.kind === 'hours') { if (r.hours) r.errs.push('Có 2 file theo thời gian'); r.hours = f; }
+    else if (f.kind === 'bills') { if (r.bills) r.errs.push('Có 2 bảng kê hoá đơn'); r.bills = f; }
     else { if (r.items) r.errs.push('Có 2 file theo món'); r.items = f; }
   }
   for (const r of M.values()) {
     if (r.hours) { const h = r.hours; r.data.pos = Math.round(h.pos); r.data.vat = Math.round(h.vat); for (const k in h.hours) r.data['h_' + k] = Math.round(h.hours[k]); if (h.partner) r.notes.push('Chiết khấu đối tác giao hàng ' + Math.round(h.partner).toLocaleString('vi-VN') + ' ₫'); }
+    if (r.bills) {
+      const b = r.bills, vn = v => Math.round(Math.abs(v)).toLocaleString('vi-VN') + ' ₫'; Object.assign(r.data, { pos: Math.round(b.pos), vat: Math.round(b.vat), pax: Math.round(b.pax), bill: b.bill }); for (const k in r.data) if (/^h_/.test(k)) delete r.data[k];
+      for (const [p, m] of [['h_', b.hours], ['hp_', b.hp], ['hb_', b.hb]]) for (const k in m) r.data[p + k] = Math.round(m[k]); for (const k of ['cash', 'trf', 'card', 'debt']) if (b.pays[k]) r.data[k] = Math.round(b.pays[k]);
+      if (r.hours && Math.abs(r.hours.pos - b.pos) > 1) r.notes.push('Bảng kê và file theo thời gian lệch ' + vn(b.pos - r.hours.pos));
+      if (b.pays.voucher) r.notes.push('Voucher ' + vn(b.pays.voucher) + ' chưa tính vào thanh toán'); if (b.fee) r.notes.push('CukCuk có tiền phí ' + vn(b.fee));
+      for (const [no, v] of b.odd.slice(0, 3)) r.notes.push(`Hoá đơn ${no} thu ${v > 0 ? 'dư' : 'thiếu'} ${vn(v)}`); if (b.odd.length > 3) r.notes.push(`Còn ${b.odd.length - 3} hoá đơn khác thu lệch`);
+      if (b.foc.n) r.notes.push(`${b.foc.n} hoá đơn FOC đã huỷ, ${vn(b.foc.v)}`);
+    }
     if (r.items) {
       const g = {}, wine = { red: 0, white: 0, rose: 0 }; let disc = 0, plain = true;
       for (const i of r.items.items) { const t = pick(r.o, i.group); if (t === '-') continue; if (!t) { if (i.amount || i.disc) lost.add(i.group); continue; } g[t] = (g[t] || 0) + Math.round(i.amount); disc += i.disc; if (t === 'wine' && i.amount) { const w = wineOf(i); if (w) wine[w] += Math.round(i.amount); else plain = false; } }
       if (outOf(r.o).wine_detail && plain) for (const w in wine) if (wine[w]) g[w] = wine[w];
       for (const k in g) if (!g[k]) delete g[k]; r.data.g = g; r.data.disc = Math.round(disc);
     }
-    if (r.hours && r.items) { const a = GROUPS.reduce((s, x) => s + (r.data.g[x.id] || 0), 0) - r.data.disc; if (Math.abs(a - r.hours.net) > 1000) r.notes.push('File theo món và file theo thời gian lệch ' + Math.round(a - r.hours.net).toLocaleString('vi-VN') + ' ₫'); }
+    const by = r.bills || r.hours; if (by && r.items) { const a = GROUPS.reduce((s, x) => s + (r.data.g[x.id] || 0), 0) - r.data.disc; if (Math.abs(a - by.net) > 1000) r.notes.push(`File theo món và ${r.bills ? 'bảng kê hoá đơn' : 'file theo thời gian'} lệch ` + Math.round(a - by.net).toLocaleString('vi-VN') + ' ₫'); }
   }
   return { recs: [...M.values()].sort((a, b) => a.o.localeCompare(b.o) || a.d.localeCompare(b.d)), lost: [...lost] };
 }
-// Ghép với số đã có: giữ Pax, Bill, thanh toán, vận hành đã nhập
+// Ghép với số đã có: file có mục nào thì thay mục đó, còn lại giữ như đã nhập. Khoản Chi đã nhập được trừ khỏi tiền mặt
 export function join(cur, r) {
-  const old = Object.fromEntries(Object.entries(cur || {}).filter(([k]) => !(r.hours && isCa(k) && !/^c[pb]_/.test(k)))), data = { ...old, ...r.data, g: r.data.g || cur?.g || {} };
+  const old = Object.fromEntries(Object.entries(cur || {}).filter(([k]) => !(r.bills ? isCa(k) || ['card', 'trf', 'cardtrf', 'cash', 'debt'].includes(k) : r.hours && /^[ch]_/.test(k)))), data = { ...old, ...r.data, g: r.data.g || cur?.g || {} };
+  if (r.bills && data.exp > 0 && data.cash >= data.exp) data.cash -= data.exp;
   for (const k in data) if (data[k] === 0) delete data[k]; return data;
 }

@@ -28,7 +28,7 @@ export function sheet(S, os, d) {
   else if (!all && D.out[os[0]].shifts?.length) h += `<div class="cas noprint"><h3>Doanh thu theo ca</h3><p class="nt">Chưa nhập số theo ca</p></div>`;
   if (!all && hasHours(rec.data)) {
     const H = [...Array(24)].map((_, i) => (i + 7) % 24).map(k => ({ k, v: n(rec.data['h_' + k]) })), a = H.findIndex(x => x.v), z = H.findLastIndex(x => x.v), top = Math.max(...H.map(x => x.v)), S0 = k => shiftAt(D.out[os[0]], hourAt(k)) || OUT;
-    if (a >= 0) h += `<div class="cas"><h3>Doanh thu theo giờ</h3>${chart(w => columns(H.slice(a, z + 1).map(x => ({ label: x.k + 'h', v: x.v || null, color: sColor(S0(x.k)), mark: x.v === top ? short(x.v).replace(' tr', '') : '', tip: `${x.k}:00 – ${x.k}:59\nDT++|${num(x.v)}\nTỷ trọng|${pct(x.v / A.dt)}\nCa|${S0(x.k).name}` })), { w, h: 132, label: 'Doanh thu theo giờ' }), 132)}</div>`;
+    if (a >= 0) h += `<div class="cas"><h3>Doanh thu theo giờ</h3>${chart(w => columns(H.slice(a, z + 1).map(x => ({ label: x.k + 'h', v: x.v || null, color: sColor(S0(x.k)), mark: x.v === top ? short(x.v).replace(' tr', '') : '', tip: `${x.k}:00 – ${x.k}:59\nDT++|${num(x.v)}\nTỷ trọng|${pct(x.v / A.dt)}${rec.data['hb_' + x.k] ? `\nBill|${num(rec.data['hb_' + x.k])}\nPax|${num(rec.data['hp_' + x.k])}` : ''}\nCa|${S0(x.k).name}` })), { w, h: 132, label: 'Doanh thu theo giờ' }), 132)}</div>`;
   }
   const y = A.pays;
   h += `<div class="two a"><div><h3>Cơ cấu doanh thu</h3>${mixBars(A, all ? null : out, { groups: GROUPS, wines: WINES, amount: num })}</div><div><h3>Doanh thu</h3>${kv([['Tổng DT', num(A.gross), 1], ['Giảm giá', z(A.disc)], ['FOC', z(A.foc)], ['Phụ thu', z(A.sur)], ['Phí dịch vụ trong giá', z(A.svc)], ['VAT', z(A.vat)], ['DT thuần', num(A.net)], ['DT++', num(A.dt), 1]])}
