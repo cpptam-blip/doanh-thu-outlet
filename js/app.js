@@ -8,19 +8,20 @@ import entry from './views/entry.js'; import io from './views/io.js'; import set
 const ic = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const VIEWS = {
   overview: { name: 'Tổng quan', short: 'Tổng quan', icon: ic('<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z"/>'), v: overview, perm: ['view'], bar: 1 },
-  daily: { name: 'Báo cáo ngày', short: 'Báo cáo', icon: ic('<path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3"/>'), v: daily, perm: ['view'], bar: 1 },
+  daily: { name: 'Báo cáo', short: 'Báo cáo', icon: ic('<path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3"/>'), v: daily, perm: ['view'], bar: 1 },
   analysis: { name: 'Phân tích', short: 'Phân tích', icon: ic('<path d="M4 20V4M4 20h16M8 15l4-5 3 3 5-7"/>'), v: analysis, perm: ['view'], bar: 1 },
   entry: { name: 'Nhập liệu', short: 'Nhập liệu', icon: ic('<path d="M12 20h8M15 5l4 4L8 20H4v-4z"/>'), v: entry, perm: ['edit', 'approve', 'view_debts', 'view_ops', 'acct'], bar: 1 },
   io: { name: 'Import / Export', short: 'Import', icon: ic('<path d="M7 4v13M3 13l4 4 4-4M17 20V7M13 11l4-4 4 4"/>'), v: io, perm: ['import', 'export'] },
   settings: { name: 'Cài đặt', short: 'Cài đặt', icon: ic('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'), v: settings, perm: ['settings', 'targets', 'users', 'audit'] }
 };
 export const KINDS = { day: 'Ngày', week: 'Tuần', month: 'Tháng', quarter: 'Quý', year: 'Năm' };
+const REPORTS = ['day', 'week', 'month', 'year']; // q.r: kỳ của mục Báo cáo, mặc định là ngày
 export const S = { me: null, role: null, raw: null, D: null, q: {}, view: 'overview', api };
 const WRITE = ['edit', 'approve', 'import', 'targets', 'settings', 'acct'], within = (xs, o) => o ? xs.includes('*') || xs.includes(o) : xs.length > 0;
 S.can = (p, o) => !!S.role?.perms.includes(p) && within(S.me.outlets, o) && (!WRITE.includes(p) || within(S.role.write_outlets || ['*'], o));
 S.ids = () => S.D.ids; S.sel = () => S.q.o === 'ALL' ? S.D.ids : [S.q.o];
-S.go = (view, q = {}) => { const p = new URLSearchParams({ ...S.q, tab: '', ...q }); for (const [k, v] of [...p]) if (!v || (k === 'm' && v === 'dt')) p.delete(k); location.hash = '#/' + view + '?' + p; };
-S.link = (view, q = {}) => { const p = new URLSearchParams({ ...S.q, tab: '', ...q }); for (const [k, v] of [...p]) if (!v) p.delete(k); return '#/' + view + '?' + p; };
+S.go = (view, q = {}) => { const p = new URLSearchParams({ ...S.q, tab: '', r: '', ...q }); for (const [k, v] of [...p]) if (!v || (k === 'm' && v === 'dt') || (k === 'r' && v === 'day')) p.delete(k); location.hash = '#/' + view + '?' + p; };
+S.link = (view, q = {}) => { const p = new URLSearchParams({ ...S.q, tab: '', r: '', ...q }); for (const [k, v] of [...p]) if (!v) p.delete(k); return '#/' + view + '?' + p; };
 S.label = (k, d) => { const p = period(k, d); return k === 'day' ? `${DOWL[(new Date(d + 'T00:00Z').getUTCDay() + 6) % 7]}, ${dmy(d)}` : k === 'week' ? `${dm(p.from)} – ${dmy(p.to)}` : k === 'month' ? `Tháng ${+d.slice(5, 7)}/${d.slice(0, 4)}` : k === 'quarter' ? `Quý ${Math.ceil(+d.slice(5, 7) / 3)}/${d.slice(0, 4)}` : `Năm ${d.slice(0, 4)}`; };
 S.reload = async () => { S.raw = await api.loadAll(); S.me = S.raw.members.find(m => m.email === S.email && m.active) || null; S.role = S.raw.roles.find(r => r.id === S.me?.role_id) || null; S.D = new Data(S.raw); };
 S.refresh = async () => { await S.reload(); render(); };
@@ -30,15 +31,15 @@ function parse() {
   const [v, qs] = location.hash.replace(/^#\/?/, '').split('?'), q = Object.fromEntries(new URLSearchParams(qs || ''));
   const allowed = Object.keys(VIEWS).filter(k => VIEWS[k].perm.some(p => S.can(p)));
   S.view = allowed.includes(v) ? v : allowed[0]; S.allowed = allowed;
-  q.o = S.D.ids.includes(q.o) ? q.o : S.D.ids.length === 1 ? S.D.ids[0] : 'ALL'; q.p = KINDS[q.p] ? q.p : 'month'; q.m = q.m === 'net' ? 'net' : 'dt';
+  q.o = S.D.ids.includes(q.o) ? q.o : S.D.ids.length === 1 ? S.D.ids[0] : 'ALL'; q.p = KINDS[q.p] ? q.p : 'month'; q.m = q.m === 'net' ? 'net' : 'dt'; q.r = REPORTS.includes(q.r) ? q.r : 'day';
   if (!/^\d{4}-\d\d-\d\d$/.test(q.d || '') || isNaN(new Date(q.d))) q.d = S.D.last(q.o === 'ALL' ? S.D.ids : [q.o]) || todayVN();
   S.q = q;
 }
 function topbar() {
-  const v = VIEWS[S.view], q = S.q, one = S.view === 'daily' || (S.view === 'entry' && !['cal', 'acct'].includes(q.tab || 'cal')), cal = S.view === 'entry' && ['cal', 'acct'].includes(q.tab || 'cal'), kind = one ? 'day' : cal ? 'month' : q.p; S.kind = kind;
+  const v = VIEWS[S.view], q = S.q, rep = S.view === 'daily', one = (S.view === 'entry' && !['cal', 'acct'].includes(q.tab || 'cal')), cal = S.view === 'entry' && ['cal', 'acct'].includes(q.tab || 'cal'), kind = rep ? q.r : one ? 'day' : cal ? 'month' : q.p; S.kind = kind;
   if (!v.bar) return `<div class="top"><h1>${v.name}</h1></div>`;
   return `<div class="top"><div class="seg" role="group" aria-label="Outlet">${(S.D.ids.length > 1 ? `<button data-o="ALL" aria-pressed="${q.o === 'ALL'}">Tất cả</button>` : '') + S.D.ids.map(o => `<button data-o="${o}" aria-pressed="${q.o === o}"><i style="background:${esc(S.D.out[o].color)}"></i>${o}</button>`).join('')}</div>
-  ${one || cal ? '' : `<div class="seg" role="group" aria-label="Kỳ">${Object.entries(KINDS).map(([k, n]) => `<button data-p="${k}" aria-pressed="${q.p === k}">${n}</button>`).join('')}</div>`}
+  ${one || cal ? '' : `<div class="seg" role="group" aria-label="Kỳ">${Object.entries(KINDS).filter(([k]) => !rep || REPORTS.includes(k)).map(([k, n]) => `<button data-${rep ? 'r' : 'p'}="${k}" aria-pressed="${kind === k}">${n}</button>`).join('')}</div>`}
   ${['overview', 'daily', 'analysis'].includes(S.view) ? `<div class="seg" role="group" aria-label="Thước đo"><button data-m="dt" aria-pressed="${q.m === 'dt'}">DT++</button><button data-m="net" aria-pressed="${q.m === 'net'}">DT thuần</button></div>` : ''}
   <div class="date"><button class="btn icon" data-s="-1" aria-label="Kỳ trước">‹</button><label><strong>${S.label(kind, q.d)}</strong><input type="date" value="${q.d}" aria-label="Chọn ngày"></label><button class="btn icon" data-s="1" aria-label="Kỳ sau">›</button></div></div>`;
 }
@@ -56,7 +57,7 @@ document.addEventListener('click', e => {
   if (b.matches('a[href^="#/"]') && !leave()) return e.preventDefault();
   if (b.dataset.go) { if (leave()) location.hash = b.dataset.go; return; }
   if (b.dataset.tbl !== undefined) { const c = b.closest('.card'), on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); $('.tbl', c).hidden = !on; $('.viz', c).hidden = on; return; }
-  if (b.closest('.top')) { const t = { ...S.q }; if (b.dataset.o) t.o = b.dataset.o; else if (b.dataset.p) t.p = b.dataset.p; else if (b.dataset.m) t.m = b.dataset.m; else if (b.dataset.s) t.d = shift(S.kind, S.q.d, +b.dataset.s); else return; if (leave()) S.go(S.view, t); return; }
+  if (b.closest('.top')) { const t = { ...S.q }; if (b.dataset.o) t.o = b.dataset.o; else if (b.dataset.p) t.p = b.dataset.p; else if (b.dataset.r) t.r = b.dataset.r; else if (b.dataset.m) t.m = b.dataset.m; else if (b.dataset.s) t.d = shift(S.kind, S.q.d, +b.dataset.s); else return; if (leave()) S.go(S.view, t); return; }
   if (b.dataset.themeT !== undefined) { const r = document.documentElement, n = r.dataset.theme === 'dark' ? 'light' : 'dark'; r.dataset.theme = n; try { localStorage.setItem('rev-theme', n); } catch { } return; }
   if (b.dataset.pw !== undefined) return void password(false);
   if (b.dataset.out !== undefined && leave()) busy(b, async () => { await api.logout(); start(null); });
