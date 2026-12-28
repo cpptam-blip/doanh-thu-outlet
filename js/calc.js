@@ -206,7 +206,7 @@ export class Data {
         const x = this.calc(o, d);
         if (!x) { const e = est && this.est(o, d); if (e) { a.dt += e.dt; a.net += e.net; a.pax += e.pax; a.pNet += e.net; a.pDt += e.dt; a.pPax += e.pax; a.nEst++; any = true; } continue; }
         a.n++; any = true; for (const k of ['dt', 'net', 'gross', 'pax', 'bill', 'disc', 'foc', 'focv', 'focn', 'sur', 'svc', 'vat', 'calc']) a[k] += x[k];
-        const kg = div(x.net, x.gross) || 0, kd = div(x.net, x.dt) || 0; w.gross += x.net; // tỷ lệ về DT thuần: từ Tổng DT và từ DT++
+        const kg = div(x.net, x.gross) || 0, kd = div(x.net, x.dt) || 0; w.gross += x.net; // tỷ lệ về DT thuần: từ DT+ và từ DT++
         for (const k in x.t) { a.t[k] = (a.t[k] || 0) + x.t[k]; w.t[k] = (w.t[k] || 0) + x.t[k] * kg; }
         for (const { id } of [...GROUPS, ...WINES]) { a.g[id] = (a.g[id] || 0) + n(x.g[id]); w.g[id] = (w.g[id] || 0) + n(x.g[id]) * kg; }
         const r = this.rec(o, d).data; for (const k of ['card', 'trf', 'cardtrf', 'cash', 'debt', 'exp']) a.pays[k] = (a.pays[k] || 0) + n(r[k]);
