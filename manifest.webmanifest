@@ -2,7 +2,7 @@
   "name": "Doanh thu Outlet",
   "short_name": "Doanh thu",
   "lang": "vi",
-  "id": "./",
+  "id": "/doanh-thu-outlet/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
