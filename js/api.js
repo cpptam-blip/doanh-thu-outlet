@@ -27,10 +27,10 @@ export const hasPw = async () => !!(await sb.auth.getSession()).data.session?.us
 export const setPw = async password => ok(await sb.auth.updateUser({ password, data: { has_pw: true } }));
 export const logout = () => sb.auth.signOut({ scope: 'local' });
 export async function loadAll() {
-  const [members, roles, outlets, daily, ops, targets, history, debts, itemMap] = await Promise.all([
+  const [members, roles, outlets, daily, ops, targets, history, debts, itemMap, acct] = await Promise.all([
     all('rev_members', ['email']), all('rev_roles', ['sort', 'id']), all('rev_outlets', ['sort', 'id']), all('rev_daily', ['o', 'd']), all('rev_ops', ['o', 'd']),
-    all('rev_targets', ['o', 'ym']), all('rev_history', ['o', 'ym']), all('rev_debts', ['d', 'id']), all('rev_item_map', ['o', 'key'])]);
-  return { members, roles, outlets, daily, ops, targets, history, debts, itemMap };
+    all('rev_targets', ['o', 'ym']), all('rev_history', ['o', 'ym']), all('rev_debts', ['d', 'id']), all('rev_item_map', ['o', 'key']), all('rev_acct', ['o', 'd'])]);
+  return { members, roles, outlets, daily, ops, targets, history, debts, itemMap, acct };
 }
 export const saveDays = async (rows, file = null) => ok(await sb.rpc('rev_save_days', { p_rows: rows, p_file: file }));
 // Chi tiết món từng ngày, chỉ tải khi cần xem

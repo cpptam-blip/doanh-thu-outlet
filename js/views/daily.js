@@ -7,6 +7,18 @@ import { dow } from '../calc.js';
 
 const kv = xs => `<div class="kv">${xs.filter(Boolean).map(([a, b, t]) => `<div class="${t ? 'tt' : ''}"><span>${a}</span><b>${b}</b></div>`).join('')}</div>`;
 const z = v => v ? num(v) : '–';
+// Thanh toán theo CukCuk, kèm trạng thái đối chiếu với số kế toán nhập
+function pays(D, os, d, y, sum) {
+  const R = os.map(o => D.recon(o, d)).filter(Boolean), any = k => R.some(x => x.r[k]?.acc != null), split = y.card || y.trf || !y.cardtrf && (any('card') || any('trf'));
+  const st = k => {
+    const L = R.map(x => x.r[k]).filter(x => x?.st), off = L.filter(x => x.st === 'off'), ok = L.filter(x => x.st === 'ok').length; if (!L.length) return '';
+    if (off.length) return chip(os.length > 1 ? `Lệch ${off.length} outlet` : `Lệch ${off[0].diff > 0 ? '+' : ''}${(Math.abs(off[0].diff) < 1e8 ? num : short)(off[0].diff)}`, 'bad');
+    return ok === L.length ? chip('Khớp', 'good') : ok ? chip(`Khớp ${ok}/${L.length}`, 'warn') : '<em>Chưa nhập</em>';
+  };
+  // Có số gộp Thẻ/CK thì trạng thái nằm ở dòng gộp
+  const rows = [split && ['Thẻ', z(y.card), y.cardtrf ? '' : st('card')], split && ['Chuyển khoản', z(y.trf), y.cardtrf ? '' : st('trf')], (y.cardtrf || !split) && ['Thẻ/CK', z(y.cardtrf), y.cardtrf ? st('cardtrf') : ''], ['Tiền mặt', z(y.cash), st('cash')], ['Công nợ', z(y.debt), ''], ['Chi', z(y.exp), ''], ['Tổng', num(sum), '', 1]];
+  return `<div class="kv pay">${rows.filter(Boolean).map(([a, b, c, t]) => `<div class="${t ? 'tt' : ''}"><span>${a}</span><b>${b}</b><span class="st">${c}</span></div>`).join('')}</div>`;
+}
 export function sheet(S, os, d) {
   const D = S.D, key = S.q.m === 'net' ? 'net' : 'dt', un = key === 'net' ? 'DT thuần' : 'DT++', V = a => inKey(a, key), T = (xs, ds) => key === 'net' ? D.sumTargetNet(xs, ds) : D.sumTarget(xs, ds), all = os.length > 1, c = ctx(S, os, 'day', d), m = ctx(S, os, 'month', d), A = c.A, W = V(A), out = all ? { name: 'Toàn hệ thống', color: '#14233a' } : D.out[os[0]];
   const head = st => `<div class="hd"><div><h1>${esc(out.name)}</h1><p>${DOWL[dow(d)]}, ${dmy(d)}</p></div><div>${st}</div></div>`;
@@ -28,8 +40,8 @@ export function sheet(S, os, d) {
   else if (!all && D.out[os[0]].shifts?.length) h += `<div class="cas noprint"><h3>Doanh thu theo ca</h3><p class="nt">Chưa nhập số theo ca</p></div>`;
   const hc = !all && hourChart(out, [{ ...D.calc(os[0], d), data: rec.data }], 132, key); if (hc) h += `<div class="cas"><h3>Doanh thu theo giờ${hasHours(rec.data, 'hp_') ? ' khách vào' : ''}</h3>${hc}</div>`;
   const y = A.pays;
-  h += `<div class="two a"><div><h3>Cơ cấu doanh thu</h3>${mixBars(W, all ? null : out, { groups: GROUPS, wines: WINES, amount: num })}</div><div><h3>Doanh thu</h3>${kv([['Tổng DT', num(A.gross), 1], ['Giảm giá', z(A.disc)], A.foc || !A.focn ? ['FOC', z(A.foc)] : 0, ['Phụ thu', z(A.sur)], ['Phí dịch vụ trong giá', z(A.svc)], ['VAT', z(A.vat)], ['DT thuần', num(A.net), key === 'net'], ['DT++', num(A.dt), key === 'dt'], A.focn ? [`FOC (${num(A.focn)} hoá đơn huỷ)`, num(A.focv)] : 0])}
-  <h3 style="margin-top:13px">Thanh toán</h3>${kv([y.card ? ['Thẻ', num(y.card)] : 0, y.trf ? ['Chuyển khoản', num(y.trf)] : 0, y.cardtrf || !(y.card || y.trf) ? ['Thẻ/CK', z(y.cardtrf)] : 0, ['Tiền mặt', z(y.cash)], ['Công nợ', z(y.debt)], ['Chi', z(y.exp)], ['Tổng', num(A.pay), 1]])}</div></div>`;
+  h += `<div class="two a"><div><h3>Cơ cấu doanh thu</h3>${mixBars(W, all ? null : out, { groups: GROUPS, wines: WINES, amount: num })}</div><div><h3>Doanh thu</h3>${kv([['DT+', num(A.gross), 1], ['Giảm giá', z(A.disc)], A.foc || !A.focn ? ['FOC', z(A.foc)] : 0, ['Phụ thu', z(A.sur)], ['Phí dịch vụ trong giá', z(A.svc)], ['VAT', z(A.vat)], ['DT thuần', num(A.net), key === 'net'], ['DT++', num(A.dt), key === 'dt'], A.focn ? [`FOC (${num(A.focn)} hoá đơn huỷ)`, num(A.focv)] : 0])}
+  <h3 class="payh">Thanh toán<span>Kế toán</span></h3>${pays(D, os, d, y, A.pay)}</div></div>`;
   if (!all && can && O) {
     const iss = (o, v) => v && !o.neutral && o.opts.indexOf(v) >= (o.okN || 1);
     h += `<div style="padding-top:12px"><h3>Vận hành</h3><div class="opsg">${OPS.map(o => `<div class="${iss(o, O[o.id]) ? 'iss' : ''}"><span>${o.name}</span><b>${esc(O[o.id] || '–')}</b></div>`).join('')}</div>${OPS.filter(o => O[o.id + '_d']).map(o => `<p class="nt"><b>${o.name}:</b> ${esc(O[o.id + '_d'])}</p>`).join('')}${O.note ? `<p class="nt"><b>Diễn biến:</b> ${esc(O.note)}</p>` : ''}${O.urgent ? `<p class="nt u"><b>Đề xuất khẩn:</b> ${esc(O.urgent)}${O.owner ? ` · ${esc(O.owner)}` : ''}${O.due ? ` · ${dmy(O.due)}` : ''}${O.ustatus ? ` · ${esc(O.ustatus)}` : ''}</p>` : ''}</div>`;

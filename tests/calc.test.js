@@ -76,3 +76,10 @@ console.log('calc: ok');
 import { inKey } from '../js/calc.js';
 const rv = DC.agg(['KALA'], [...DC.day.keys()].map(k => k.slice(-10))), nv = inKey(rv, 'net'), add = o => Object.values(o).reduce((s, v) => s + v, 0), same = (a, b) => assert.ok(Math.abs(a - b) < 1e-6 * Math.max(1, b), a + ' ≠ ' + b);
 assert.ok(rv.n && rv.net !== rv.dt); assert.equal(inKey(rv, 'dt').net, rv.net); same(inKey(rv, 'dt').ta, rv.pDt / rv.pPax); same(nv.ta, rv.pNet / rv.pPax); assert.ok(nv.ta < inKey(rv, 'dt').ta); same(add(nv.t), rv.net); same(nv.gross, rv.net); same(add(DC.shiftRows('KALA', nv).map(r => r.dt)), nv.caDt); assert.ok(nv.caDt < rv.caDt); assert.equal(nv.pax, rv.pax); assert.deepEqual(DC.shiftRows('KALA', nv).map(r => r.pax), DC.shiftRows('KALA', rv).map(r => r.pax));
+// Đối chiếu thanh toán với kế toán
+import { reconcile } from '../js/calc.js';
+const rk = (p, a) => { const x = reconcile(p, a); return [x.st, x.r.cash.st, x.r.card.st, x.r.trf.st]; }, pc = { cash: 100, card: 50 };
+assert.deepEqual(rk(pc, null), ['none', 'none', 'none', '']); assert.deepEqual(rk(pc, { cash: 100, card: null, trf: null }), ['part', 'ok', 'none', '']);
+assert.deepEqual(rk(pc, { cash: 100, card: 50 }), ['ok', 'ok', 'ok', '']); assert.deepEqual(rk(pc, { cash: 100, card: 50, trf: 1 }), ['off', 'ok', 'ok', 'off']); assert.equal(reconcile(pc, { cash: 90 }).r.cash.diff, -10);
+assert.deepEqual(rk({ cash: 0, cardtrf: 80 }, { cash: 0, card: 30, trf: 50 }), ['ok', 'ok', 'ok', 'ok']); assert.equal(rk(null, { cash: 5 })[0], 'wait');
+assert.deepEqual([rk({ cash: 5, cardtrf: 80 }, { cash: 5, card: 30 }), rk({ cash: 5, cardtrf: 80 }, { card: 80 })].map(x => x.join()), ['part,ok,none,none', 'part,none,ok,ok']);

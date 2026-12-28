@@ -10,13 +10,13 @@ const VIEWS = {
   overview: { name: 'Tổng quan', short: 'Tổng quan', icon: ic('<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z"/>'), v: overview, perm: ['view'], bar: 1 },
   daily: { name: 'Báo cáo ngày', short: 'Báo cáo', icon: ic('<path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3"/>'), v: daily, perm: ['view'], bar: 1 },
   analysis: { name: 'Phân tích', short: 'Phân tích', icon: ic('<path d="M4 20V4M4 20h16M8 15l4-5 3 3 5-7"/>'), v: analysis, perm: ['view'], bar: 1 },
-  entry: { name: 'Nhập liệu', short: 'Nhập liệu', icon: ic('<path d="M12 20h8M15 5l4 4L8 20H4v-4z"/>'), v: entry, perm: ['edit', 'approve', 'view_debts', 'view_ops'], bar: 1 },
+  entry: { name: 'Nhập liệu', short: 'Nhập liệu', icon: ic('<path d="M12 20h8M15 5l4 4L8 20H4v-4z"/>'), v: entry, perm: ['edit', 'approve', 'view_debts', 'view_ops', 'acct'], bar: 1 },
   io: { name: 'Import / Export', short: 'Import', icon: ic('<path d="M7 4v13M3 13l4 4 4-4M17 20V7M13 11l4-4 4 4"/>'), v: io, perm: ['import', 'export'] },
   settings: { name: 'Cài đặt', short: 'Cài đặt', icon: ic('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'), v: settings, perm: ['settings', 'targets', 'users', 'audit'] }
 };
 export const KINDS = { day: 'Ngày', week: 'Tuần', month: 'Tháng', quarter: 'Quý', year: 'Năm' };
 export const S = { me: null, role: null, raw: null, D: null, q: {}, view: 'overview', api };
-const WRITE = ['edit', 'approve', 'import', 'targets', 'settings'], within = (xs, o) => o ? xs.includes('*') || xs.includes(o) : xs.length > 0;
+const WRITE = ['edit', 'approve', 'import', 'targets', 'settings', 'acct'], within = (xs, o) => o ? xs.includes('*') || xs.includes(o) : xs.length > 0;
 S.can = (p, o) => !!S.role?.perms.includes(p) && within(S.me.outlets, o) && (!WRITE.includes(p) || within(S.role.write_outlets || ['*'], o));
 S.ids = () => S.D.ids; S.sel = () => S.q.o === 'ALL' ? S.D.ids : [S.q.o];
 S.go = (view, q = {}) => { const p = new URLSearchParams({ ...S.q, tab: '', ...q }); for (const [k, v] of [...p]) if (!v || (k === 'm' && v === 'dt')) p.delete(k); location.hash = '#/' + view + '?' + p; };
@@ -35,7 +35,7 @@ function parse() {
   S.q = q;
 }
 function topbar() {
-  const v = VIEWS[S.view], q = S.q, one = S.view === 'daily' || (S.view === 'entry' && q.tab !== 'cal' && !!q.tab), cal = S.view === 'entry' && (!q.tab || q.tab === 'cal'), kind = one ? 'day' : cal ? 'month' : q.p; S.kind = kind;
+  const v = VIEWS[S.view], q = S.q, one = S.view === 'daily' || (S.view === 'entry' && !['cal', 'acct'].includes(q.tab || 'cal')), cal = S.view === 'entry' && ['cal', 'acct'].includes(q.tab || 'cal'), kind = one ? 'day' : cal ? 'month' : q.p; S.kind = kind;
   if (!v.bar) return `<div class="top"><h1>${v.name}</h1></div>`;
   return `<div class="top"><div class="seg" role="group" aria-label="Outlet">${(S.D.ids.length > 1 ? `<button data-o="ALL" aria-pressed="${q.o === 'ALL'}">Tất cả</button>` : '') + S.D.ids.map(o => `<button data-o="${o}" aria-pressed="${q.o === o}"><i style="background:${esc(S.D.out[o].color)}"></i>${o}</button>`).join('')}</div>
   ${one || cal ? '' : `<div class="seg" role="group" aria-label="Kỳ">${Object.entries(KINDS).map(([k, n]) => `<button data-p="${k}" aria-pressed="${q.p === k}">${n}</button>`).join('')}</div>`}

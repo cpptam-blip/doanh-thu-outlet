@@ -96,6 +96,16 @@ export function computeDay(data, out) {
   const focv = n(data.focv), focn = n(data.focn); // FOC ghi bằng hoá đơn huỷ trên CukCuk: chỉ theo dõi, không tính vào doanh thu
   return { focv, focn, hs, ca, caDt, caPax, caBill, gross: G, disc, foc, sur, svc, vat, net, calc, dt, pax, bill, pay, g, t };
 }
+// ===== Đối chiếu thanh toán: số CukCuk (p) với số kế toán nhập (a) =====
+export const ACCT = [['cash', 'Tiền mặt'], ['card', 'Thẻ'], ['trf', 'Chuyển khoản']];
+// st của từng hình thức: ok khớp, off lệch, none chưa nhập, '' không phát sinh. Ngày chỉ có số gộp Thẻ/CK thì so tổng thẻ và chuyển khoản
+export function reconcile(p, a) {
+  const has = k => typeof a?.[k] === 'number', one = (cuk, acc) => ({ cuk, acc, diff: acc == null ? null : acc - cuk, st: acc == null ? (cuk ? 'none' : '') : acc === cuk ? 'ok' : 'off' }), r = {};
+  if (n(p?.cardtrf) > 0) { r.cash = one(n(p.cash), has('cash') ? a.cash : null); const c = n(p.card) + n(p.trf) + n(p.cardtrf), v = n(a?.card) + n(a?.trf); r.card = r.trf = r.cardtrf = one(c, has('card') && has('trf') || v === c ? v : null); } // mới nhập một nửa thì chưa kết luận
+  else for (const [k] of ACCT) r[k] = one(n(p?.[k]), has(k) ? a[k] : null);
+  const st = ACCT.map(([k]) => r[k].st);
+  return { r, st: !ACCT.some(([k]) => has(k)) ? 'none' : !p ? 'wait' : st.includes('off') ? 'off' : st.includes('none') ? 'part' : 'ok' };
+}
 const div = (a, b) => (b > 0 ? a / b : null);
 // Xem một kết quả cộng dồn theo thước đo đang chọn. DT++: TA = DT++ ÷ Pax. DT thuần: nhóm món, ca, DT/Bill… quy về DT thuần theo tỷ lệ của từng ngày, từng outlet
 export const inKey = (a, key) => a && (key === 'net' ? { ...a, ...a.nv } : { ...a, ta: a.taDt });
@@ -145,10 +155,11 @@ export function monthTargets(out, t, ym) { // → {ngày: DT++ mục tiêu}
 
 // ===== Bộ dữ liệu =====
 export class Data {
-  constructor({ outlets = [], daily = [], ops = [], targets = [], history = [] }) {
+  constructor({ outlets = [], daily = [], ops = [], targets = [], history = [], acct = [] }) {
     this.out = Object.fromEntries(outlets.map(o => [o.id, o])); this.ids = outlets.filter(o => o.active !== false).map(o => o.id);
     this.day = new Map(daily.map(r => [r.o + '|' + r.d, r])); this.ops = new Map(ops.map(r => [r.o + '|' + r.d, r.data || {}]));
     this.tg = new Map(targets.map(r => [r.o + '|' + r.ym, r.data || {}])); this.hist = new Map(history.map(r => [r.o + '|' + r.ym, r]));
+    this.acct = new Map(acct.map(r => [r.o + '|' + r.d, r]));
     this._t = new Map(); this._e = new Map(); this._c = new Map();
     this.realYm = new Set(daily.filter(r => this.counted(r)).map(r => r.o + '|' + ymOf(r.d)));
   }
@@ -235,5 +246,7 @@ export class Data {
     const withT = done.filter(d => this.calc(o, d) && this.target(o, d) !== null), t = this.sumTarget([o], withT); if (!t) return null;
     const rate = this.agg([o], withT)[key] / (t * ratio); for (const d of range(addDays(asof, 1), to)) { const x = this.target(o, d); if (x === null) return null; s += x * ratio * rate; } return s;
   }
+  // null khi ngày đó chưa có số CukCuk và kế toán cũng chưa nhập
+  recon(o, d) { const r = this.rec(o, d), a = this.acct.get(o + '|' + d), p = r && gross(r.data.g) > 0 ? r.data : null; return p || a ? reconcile(p, a) : null; }
   check(o, d) { const r = this.rec(o, d); return r ? checks(r, this.out[o], { taAvg: this.taAvg(o, d), ops: this.ops.get(o + '|' + d) }) : null; }
 }
