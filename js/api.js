@@ -41,6 +41,12 @@ export const setStatus = async (o, days, st) => ok(await sb.rpc('rev_set_status'
 export const undoImport = async id => ok(await sb.rpc('rev_undo_import', { p_id: id }));
 export const imports = async () => ok(await sb.from('rev_imports').select('id,file,outlets,days,by_email,at,undone_at').order('at', { ascending: false }).limit(30));
 export const audit = async () => ok(await sb.from('rev_audit').select('*').order('id', { ascending: false }).limit(200));
+// Thông báo: danh sách và thiết bị nhận
+export const notices = async () => ok(await sb.from('rev_notices').select('id,kind,o,d,title,body,url,at').order('at', { ascending: false }).order('id', { ascending: false }).limit(40));
+export const pushKey = async () => ok(await sb.rpc('rev_push_key'));
+export const pushSave = async s => ok(await sb.rpc('rev_push_save', { p_endpoint: s.endpoint, p_p256dh: s.keys.p256dh, p_auth: s.keys.auth }));
+export const pushDrop = async e => ok(await sb.rpc('rev_push_drop', { p_endpoint: e }));
+export const pushTest = async e => ok(await sb.rpc('rev_push_test', { p_endpoint: e }));
 export const upsert = async (t, rows) => ok(await sb.from(t).upsert(rows).select());
 export const insert = async (t, rows) => ok(await sb.from(t).insert(rows).select());
 export async function remove(t, match) { const r = ok(await sb.from(t).delete().match(match).select()); if (!r.length) throw new Error('Bạn không có quyền thực hiện thao tác này.'); return r; }

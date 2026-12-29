@@ -11,3 +11,5 @@ export const setStatus = async (o, ds, s) => { let k = 0; for (const r of R.dail
 export const undoImport = async () => ({ done: 0, skipped: 0 }); export const imports = async () => imps; export const audit = async () => [];
 export const upsert = async (t, rows) => { const [k, ...ks] = K[t]; for (const r of rows) { const i = R[k].findIndex(x => ks.every(q => x[q] === r[q])); if (i >= 0) R[k][i] = { ...R[k][i], ...r }; else R[k].push(r); } return rows; };
 export const insert = async (t, rows) => upsert(t, rows.map(r => ({ payments: [], id: 'x' + id++, ...r }))); export const remove = async (t, m) => { const k = K[t][0]; R[k] = R[k].filter(x => !Object.entries(m).every(([a, b]) => x[a] === b)); return [1]; };
+
+export const notices = async () => cp(R.notices || []); export const pushKey = async () => 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM'; export const pushSave = async s => { (window.__push ||= []).push(s); }; export const pushDrop = async e => { window.__drop = e; }; export const pushTest = async () => { window.__test = 1; };

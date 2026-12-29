@@ -14,6 +14,9 @@
 - `js/cukcuk.js`: ba báo cáo xuất từ CukCuk (bảng kê hoá đơn, doanh thu theo mặt hàng, theo thời gian)
 - `js/views/`: các màn hình
 - `supabase/migrations/`: bảng, phân quyền, hàm lưu số
+- `supabase/functions/rev-notify/`: nhắc chốt số và thông báo target; `sw.js`, `js/notify.js` nhận và hiện thông báo
+
+Bản triển khai của `rev-notify` là một file `index.ts` chỉ có một dòng `import` tới `supabase/functions/rev-notify/index.ts` trên raw.githubusercontent.com theo đúng mã commit. Sửa phần gửi hoặc công thức target trong `js/calc.js` thì triển khai lại với mã commit mới (`verify_jwt = false`, hàm tự kiểm khoá).
 
 ## Kiểm thử
 `npm test` kiểm công thức. `tests/db.sql` rồi migration rồi `tests/db_test.sql` trên Postgres trống để kiểm phân quyền.

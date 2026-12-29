@@ -83,3 +83,25 @@ select rev_save_days('[{"o":"KALA","d":"2026-12-09","status":"entered","data":{"
 set request.jwt.claims='{"email":"ml@x.vn"}';
 select rev_save_days('[{"o":"1920","d":"2026-12-09","status":"entered","data":{"g":{"beer":1}}}]');
 select pg_temp.fails($$select rev_save_days('[{"o":"OTR","d":"2026-12-09","data":{"g":{}}}]')$$,'quyền');
+-- thông báo
+reset role;
+insert into rev_notices(key,kind,o,d,title,body,url) values ('a','remind','KALA','2026-12-28','t','b','#/'),('b','target','KALA','2026-12-28','t','b','#/'),('c','target','OTR','2026-12-28','t','b','#/');
+set role authenticated; set request.jwt.claims='{"email":"mk@x.vn"}';
+select pg_temp.eq((select string_agg(key,'' order by key) from rev_notices),'ab','team Kala chỉ thấy thông báo của Kala');
+select rev_push_save('https://web.push.apple.com/x1', repeat('A',87), repeat('B',22));
+select pg_temp.eq((select count(*) from rev_push),1::bigint,'lưu được thiết bị của mình');
+select pg_temp.fails($$select rev_push_save('https://evil.example/x', repeat('A',87), repeat('B',22))$$,'check');
+select pg_temp.fails($$select rev_push_save('https://evil.example/?push.apple.com/', repeat('A',87), repeat('B',22))$$,'check');
+select pg_temp.fails($$insert into rev_push(endpoint,email,p256dh,auth) values ('https://web.push.apple.com/x2','a@x.vn',repeat('A',87),repeat('B',22))$$,'permission');
+select pg_temp.fails($$insert into rev_notices(key,kind,o,d,title,body,url) values ('z','remind','KALA','2026-12-28','t','b','#/')$$,'permission');
+select pg_temp.fails($$select rev_notify_conf()$$,'permission'); select pg_temp.fails($$select rev_notify_state()$$,'permission'); select pg_temp.fails($$select rev_private.push_call('{}')$$,'permission'); select pg_temp.fails($$select * from rev_private.push_conf$$,'permission');
+set request.jwt.claims='{"email":"a@x.vn"}';
+select pg_temp.eq((select string_agg(key,'' order by key) from rev_notices),'bc','quản trị thấy tin target, không nhận nhắc chốt số');
+select pg_temp.eq((select count(*) from rev_push),0::bigint,'không thấy thiết bị của người khác');
+select pg_temp.fails($$select rev_push_test('https://web.push.apple.com/x1')$$,'gửi thử');
+set request.jwt.claims='{"email":"la@x.vn"}';
+select pg_temp.fails($$select rev_push_save('https://web.push.apple.com/x3', repeat('A',87), repeat('B',22))$$,'quyền'); select pg_temp.eq((select count(*) from rev_notices),0::bigint,'người lạ không thấy thông báo');
+reset role; set role service_role;
+select pg_temp.eq((select string_agg(x->>'key'||jsonb_array_length(x->'subs'),',' order by x->>'key') from jsonb_array_elements(rev_notify_add('[{"key":"n1","kind":"remind","o":"KALA","d":"2026-12-29","title":"t","body":"b","url":"#/"},{"key":"n2","kind":"remind","o":"OTR","d":"2026-12-29","title":"t","body":"b","url":"#/"},{"key":"a","kind":"remind","o":"KALA","d":"2026-12-28","title":"t","body":"b","url":"#/"}]')) x),'n11,n20','chỉ gửi đúng team, không gửi lặp');
+select pg_temp.eq(rev_notify_state() ? 'daily',true,'đọc được dữ liệu để tính'); select pg_temp.fails($$select * from rev_daily$$,'permission');
+reset role;
