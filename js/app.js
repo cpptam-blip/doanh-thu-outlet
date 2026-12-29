@@ -35,13 +35,14 @@ function parse() {
   if (!/^\d{4}-\d\d-\d\d$/.test(q.d || '') || isNaN(new Date(q.d))) q.d = S.D.last(q.o === 'ALL' ? S.D.ids : [q.o]) || todayVN();
   S.q = q;
 }
+const RELOAD = `<button class="btn icon reb" data-reload aria-label="Tải lại dữ liệu" title="Tải lại dữ liệu">${ic('<path d="M20 11a8 8 0 1 0-2.3 6.7M20 5v6h-6"/>')}</button>`;
 function topbar() {
   const v = VIEWS[S.view], q = S.q, rep = S.view === 'daily', one = (S.view === 'entry' && !['cal', 'acct'].includes(q.tab || 'cal')), cal = S.view === 'entry' && ['cal', 'acct'].includes(q.tab || 'cal'), kind = rep ? q.r : one ? 'day' : cal ? 'month' : q.p; S.kind = kind;
-  if (!v.bar) return `<div class="top"><h1>${v.name}</h1>${bell.button(S)}</div>`;
+  if (!v.bar) return `<div class="top"><h1>${v.name}</h1>${RELOAD}${bell.button(S)}</div>`;
   return `<div class="top"><div class="seg" role="group" aria-label="Outlet">${(S.D.ids.length > 1 ? `<button data-o="ALL" aria-pressed="${q.o === 'ALL'}">Tất cả</button>` : '') + S.D.ids.map(o => `<button data-o="${o}" aria-pressed="${q.o === o}"><i style="background:${esc(S.D.out[o].color)}"></i>${o}</button>`).join('')}</div>
   ${one || cal ? '' : `<div class="seg" role="group" aria-label="Kỳ">${Object.entries(KINDS).filter(([k]) => !rep || REPORTS.includes(k)).map(([k, n]) => `<button data-${rep ? 'r' : 'p'}="${k}" aria-pressed="${kind === k}">${n}</button>`).join('')}</div>`}
   ${['overview', 'daily', 'analysis'].includes(S.view) ? `<div class="seg" role="group" aria-label="Thước đo"><button data-m="dt" aria-pressed="${q.m === 'dt'}">DT++</button><button data-m="net" aria-pressed="${q.m === 'net'}">DT thuần</button></div>` : ''}
-  <div class="date"><button class="btn icon" data-s="-1" aria-label="Kỳ trước">‹</button><label><strong>${S.label(kind, q.d)}</strong><input type="date" value="${q.d}" aria-label="Chọn ngày"></label><button class="btn icon" data-s="1" aria-label="Kỳ sau">›</button></div>${bell.button(S)}</div>`;
+  <div class="date"><button class="btn icon" data-s="-1" aria-label="Kỳ trước">‹</button><label><strong>${S.label(kind, q.d)}</strong><input type="date" value="${q.d}" aria-label="Chọn ngày"></label><button class="btn icon" data-s="1" aria-label="Kỳ sau">›</button></div>${RELOAD}${bell.button(S)}</div>`;
 }
 let drawn = '';
 export function render() {
@@ -58,6 +59,10 @@ document.addEventListener('click', e => {
   if (b.dataset.go) { if (leave()) location.hash = b.dataset.go; return; }
   if (b.dataset.tbl !== undefined) { const c = b.closest('.card'), on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); $('.tbl', c).hidden = !on; $('.viz', c).hidden = on; return; }
   if (b.dataset.bell !== undefined) return void bell.open(S);
+  if (b.dataset.reload !== undefined) return void (async () => { // tải lại cả trang để lấy cả số liệu mới và bản app mới; địa chỉ giữ nguyên trang, kỳ đang xem
+    if (!leave()) return; if (navigator.onLine === false) return toast('Đang mất mạng, chưa tải lại được.');
+    S.dirty = false; b.classList.add('busy'); try { sessionStorage.setItem('rev-re', 1); } catch { } location.reload();
+  })();
   if (b.closest('.top')) { const t = { ...S.q }; if (b.dataset.o) t.o = b.dataset.o; else if (b.dataset.p) t.p = b.dataset.p; else if (b.dataset.r) t.r = b.dataset.r; else if (b.dataset.m) t.m = b.dataset.m; else if (b.dataset.s) t.d = shift(S.kind, S.q.d, +b.dataset.s); else return; if (leave()) S.go(S.view, t); return; }
   if (b.dataset.themeT !== undefined) { const r = document.documentElement, n = r.dataset.theme === 'dark' ? 'light' : 'dark'; r.dataset.theme = n; try { localStorage.setItem('rev-theme', n); } catch { } return; }
   if (b.dataset.pw !== undefined) return void password(false);
@@ -85,6 +90,6 @@ async function start(email) {
   try { await S.reload(); } catch (e) { $('#app').innerHTML = `<div class="center"><div class="login"><h1>Không tải được dữ liệu</h1><p>${esc(e.message)}</p><button class="btn primary">Thử lại</button></div></div>`; $('.login button').onclick = () => start(email); return; }
   if (!S.me || !S.role) { S.me = null; $('#app').innerHTML = `<div class="center"><div class="login"><img src="icon.svg" alt=""><h1>Chưa được cấp quyền</h1><p>${esc(email)} chưa có trong danh sách người dùng. Liên hệ quản trị để được thêm.</p><button class="btn" data-out>Đăng nhập email khác</button></div></div>`; return; }
   if (!S.D.ids.length) { $('#app').innerHTML = `<div class="center"><p>Tài khoản chưa được giao outlet.</p></div>`; return; }
-  start.n = 1; render(); bell.start(S); if (!await api.hasPw().catch(() => true)) password(true);
+  start.n = 1; render(); try { if (sessionStorage.getItem('rev-re')) { sessionStorage.removeItem('rev-re'); toast('Đã tải lại dữ liệu'); } } catch { } bell.start(S); if (!await api.hasPw().catch(() => true)) password(true);
 }
 initTip(); api.onAuth(e => { if (e !== S.email) start(e); }); start(await api.session());
