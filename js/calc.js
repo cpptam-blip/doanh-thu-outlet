@@ -4,12 +4,12 @@ export const GROUPS = [
   { id: 'spirit', name: 'Spirit', type: 'bev' }, { id: 'sparkling', name: 'Sparkling/Champagne', type: 'bev' }, { id: 'wine', name: 'Wine', type: 'bev' },
   { id: 'coffee', name: 'Coffee & Juice', type: 'bev' }, { id: 'soft', name: 'Soft Drink', type: 'bev' },
   { id: 'cbeer', name: 'Combo Beer', type: 'combo' }, { id: 'crum', name: 'Combo Rượu', type: 'combo' },
-  { id: 'cct', name: 'SS Cocktail', type: 'cct' }, { id: 'food', name: 'Food', type: 'food' },
+  { id: 'cct', name: 'Combo Cocktail', type: 'cct' }, { id: 'food', name: 'Food', type: 'food' },
   { id: 'souvenir', name: 'Souvenir', type: 'souvenir' }, { id: 'other', name: 'Khác', type: 'other' }
 ];
 export const WINES = [{ id: 'red', name: 'Vang đỏ' }, { id: 'white', name: 'Vang trắng' }, { id: 'rose', name: 'Vang hồng' }];
 export const TYPES = [
-  { id: 'bev', name: 'Beverage' }, { id: 'combo', name: 'Combo Beer & Rượu' }, { id: 'cct', name: 'SS Cocktail' },
+  { id: 'bev', name: 'Beverage' }, { id: 'combo', name: 'Combo Beer & Rượu' }, { id: 'cct', name: 'Combo Cocktail' },
   { id: 'food', name: 'Food' }, { id: 'souvenir', name: 'Souvenir' }, { id: 'other', name: 'Khác' }
 ];
 export const OPS = [

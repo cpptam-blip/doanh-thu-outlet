@@ -44,7 +44,7 @@ function mix(S, c) {
   h += `<div class="${hasPlan ? 's7' : ''}">${card('Nhóm hàng', table(cut(['Nhóm', key === 'net' ? 'DT thuần' : 'Doanh thu', 'Tỷ trọng', key === 'net' ? 'DT thuần/khách' : 'Doanh thu/khách', `Tăng giảm ${PREV[c.kind]}`, '%']), rows.map(r => cut([r.g.name, num(r.v), pct(r.ps), num(A.pax ? r.v / A.pax : null), sg(r.d), sp(r.r)])), { foot: cut([key === 'net' ? 'Tổng DT thuần' : 'DT+', num(A.gross), '100%', num(A.pax ? A.gross / A.pax : null), p ? sg(p.cur.gross - p.base.gross) : '–', p ? sp(p.cur.gross / p.base.gross - 1) : '–']) }))}</div>`; if (!hasPlan) return h;
   // So với cơ cấu kế hoạch
   const plan = {}; let net = 0; const yms = [...new Set(c.dates.filter(d => os.some(o => D.calc(o, d))).map(d => d.slice(0, 7)))]; for (const o of os) for (const y of yms) { const t = D.tg.get(o + '|' + y); if (t?.g) { net += t.net; for (const k in t.g) plan[k] = (plan[k] || 0) + t.g[k]; } }
-  const act = { food: A.t.food, drink: A.t.bev + A.t.combo, cct: A.t.cct, souvenir: A.t.souvenir, other: A.t.other }, nm = { drink: 'Đồ uống', food: 'Food', cct: 'SS Cocktail', souvenir: 'Souvenir', other: 'Khác' };
+  const act = { food: A.t.food, drink: A.t.bev + A.t.combo, cct: A.t.cct, souvenir: A.t.souvenir, other: A.t.other }, nm = { drink: 'Đồ uống', food: 'Food', cct: 'Combo Cocktail', souvenir: 'Souvenir', other: 'Khác' };
   return h + `<div class="s5">${card('Tỷ trọng so với kế hoạch', table(['Nhóm', 'Thực đạt', 'Kế hoạch', 'Chênh lệch'], Object.keys(nm).map(k => { const a = act[k] / A.gross, b = net ? (plan[k] || 0) / net : null; return [nm[k], pct(a), pct(b), b == null ? '–' : `<span class="${a >= b ? 'up' : 'down'}">${a >= b ? '+' : '−'}${dec(Math.abs(a - b) * 100)} điểm</span>`]; })))}</div>`;
 }
 function groupBy(S, c, f, os = c.os) {

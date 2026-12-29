@@ -12,7 +12,7 @@ const SYN = {
   date: ['ngày', 'ngày bán', 'ngày hoá đơn', 'ngày hóa đơn', 'ngày ct', 'thời gian', 'date'], outlet: ['outlet', 'nhà hàng', 'chi nhánh', 'cửa hàng', 'tên nhà hàng'],
   time: ['giờ', 'giờ vào', 'giờ ra', 'giờ bán', 'giờ thanh toán', 'giờ hoá đơn', 'giờ hóa đơn', 'giờ in', 'giờ in hoá đơn', 'giờ in hóa đơn'], shift: ['ca', 'tên ca', 'ca làm việc', 'ca bán hàng'],
   item: ['nhóm hàng', 'nhóm thực đơn', 'nhóm món', 'mặt hàng', 'tên món', 'món', 'tên mặt hàng', 'tên hàng hoá', 'tên hàng hóa'], amount: ['thành tiền', 'doanh thu', 'tiền hàng', 'tổng tiền hàng', 'doanh số'], billno: ['số hoá đơn', 'số hóa đơn', 'số hđ', 'mã hoá đơn', 'mã hóa đơn'],
-  wine: ['wine (tự cộng đỏ+trắng+hồng)'], crum: ['combo ruou', 'combo spirit'], cct: ['combo cocktail', 'combo cocktail ss', 'shisha', 'cocktail ss'], sparkling: ['sparkling', 'champagne'], coffee: ['coffee', 'juice'], disc: ['khuyến mại', 'khuyến mãi', 'chiết khấu', 'tiền giảm giá'], sur: ['tiền phụ thu'], svc: ['svc (pos)', 'phí dịch vụ', 'tiền phí dịch vụ', 'svc'], vat: ['vat (pos)', 'thuế gtgt', 'tiền thuế', 'tiền thuế gtgt', 'thuế'],
+  wine: ['wine (tự cộng đỏ+trắng+hồng)'], crum: ['combo ruou', 'combo spirit'], cct: ['ss cocktail', 'combo cocktail ss', 'shisha', 'cocktail ss'], sparkling: ['sparkling', 'champagne'], coffee: ['coffee', 'juice'], disc: ['khuyến mại', 'khuyến mãi', 'chiết khấu', 'tiền giảm giá'], sur: ['tiền phụ thu'], svc: ['svc (pos)', 'phí dịch vụ', 'tiền phí dịch vụ', 'svc'], vat: ['vat (pos)', 'thuế gtgt', 'tiền thuế', 'tiền thuế gtgt', 'thuế'],
   pos: ['dt++', 'tổng thanh toán', 'tổng tiền thanh toán', 'tổng cộng', 'thực thu'], pax: ['số khách', 'lượng khách', 'khách'], bill: ['số bill', 'số lượng hoá đơn', 'số lượng hóa đơn', 'sl hoá đơn', 'sl hóa đơn'],
   trf: ['ck'], card: ['tiền thẻ', 'thanh toán thẻ'], cash: ['tm'], debt: ['ghi nợ', 'còn nợ'], tech_d: ['mô tả kt'], show_d: ['mô tả td'], complaint_d: ['mô tả pn'], incident_d: ['mô tả sc'], goods_d: ['mô tả hh'], note: ['sự kiện/khác'], event_d: ['tên sự kiện']
 };
@@ -20,7 +20,7 @@ export const key = s => String(s ?? '').normalize('NFC').toLowerCase().replace(/
 const LOOK = {}; for (const f of FIELDS) LOOK[key(f.name)] = f.id; for (const k in SYN) for (const s of SYN[k]) LOOK[key(s)] ??= k;
 export const guess = h => LOOK[key(h)] || '';
 // Tên nhóm hàng hiển thị thống nhất
-export const clean = s => String(s).normalize('NFC').replace(/(?<![\p{L}\d])(?:combo\s+)?(?:cocktail\s+ss|ss\s+cocktail|shisha|ss)(?![\p{L}\d])|(?<![\p{L}\d])combo\s+cocktail(?![\p{L}\d])/giu, 'SS Cocktail').trim();
+export const clean = s => String(s).normalize('NFC').replace(/(?<![\p{L}\d])(?:combo\s+)?(?:cocktail\s+ss|ss\s+cocktail|shisha|ss)(?![\p{L}\d])|(?<![\p{L}\d])combo\s+cocktail(?![\p{L}\d])/giu, 'Combo Cocktail').trim();
 export function toNum(v) {
   if (typeof v === 'number') return isFinite(v) ? v : null; if (v == null) return null;
   let s = String(v).replace(/[\s₫đ]/gi, ''); if (!s || s === '-' || s === '–') return null; const pc = s.endsWith('%'); if (pc) s = s.slice(0, -1);
