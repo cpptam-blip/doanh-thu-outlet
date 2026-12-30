@@ -51,16 +51,17 @@ function bills(rows, title, R) {
   const { file } = R, name = v => key(v).split('(')[0].trim(), h = rows.findIndex((r, i) => i > title && r && r.some(v => /^số h(óa|oá) đơn$/.test(name(v)))); if (h < 0) throw new Error(`${file}: không thấy dòng tiêu đề bảng`);
   const A = (rows[h] || []).map(name), B = (rows[h + 1] || []).map(name), need = (n, i) => { if (i < 0) throw new Error(`${file}: thiếu cột "${n}"`); return i; }, val = v => toNum(v) || 0;
   const cT = need('Giờ vào - ra', A.indexOf('giờ vào - ra')), cN = A.findIndex(x => /^số h(óa|oá) đơn$/.test(x)), cP = need('Số người', A.indexOf('số người')), cG = need('Ghi chú', A.indexOf('ghi chú'));
-  const cS = need('Tổng', B.indexOf('tổng')), cV = need('Tiền thuế GTGT', B.indexOf('tiền thuế gtgt')), cF = B.indexOf('tiền phí'), p0 = need('Khách hàng/đối tác thanh toán', A.indexOf('khách hàng/đối tác thanh toán')), p1 = A.findIndex((x, i) => i > p0 && x);
+  const cS = need('Tổng', B.indexOf('tổng')), cV = need('Tiền thuế GTGT', B.indexOf('tiền thuế gtgt')), cF = B.indexOf('tiền phí'), cB = A.indexOf('bàn'), cU = B.indexOf('chưa trả'), p0 = need('Khách hàng/đối tác thanh toán', A.indexOf('khách hàng/đối tác thanh toán')), p1 = A.findIndex((x, i) => i > p0 && x);
   const pays = B.map((x, i) => ({ i, f: x && i >= p0 && (p1 < 0 || i < p1) ? PAYS.find(([r]) => r.test(x))[1] : '' })).filter(x => x.f);
-  Object.assign(R, { pos: 0, net: 0, vat: 0, fee: 0, pax: 0, bill: 0, hours: {}, hp: {}, hb: {}, pays: {}, voids: 0, foc: { n: 0, v: 0 }, odd: [] }); let total = null;
+  Object.assign(R, { pos: 0, net: 0, vat: 0, fee: 0, pax: 0, bill: 0, hours: {}, hp: {}, hb: {}, pays: {}, voids: 0, foc: { n: 0, v: 0 }, odd: [], list: [] }); let total = null;
   for (const r of rows.slice(h + 2)) {
     if (!r) continue; const no = txt(r[cN]), v = val(r[cS]); if (!no) { if (toNum(r[cS]) !== null) total = v; continue; }
-    const note = txt(r[cG]); if (/^đã h(ủy|uỷ)/i.test(note)) { R.voids++; if (/\bFOC\b/i.test(note)) { R.foc.n++; R.foc.v += v; } continue; }
+    const note = txt(r[cG]), tm = txt(r[cT]).match(/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/), b = { no, table: cB < 0 ? '' : txt(r[cB]), out: tm ? +tm[3] * 60 + +tm[4] : null, v, vat: val(r[cV]), pax: val(r[cP]), owe: cU < 0 ? 0 : val(r[cU]), paid: 0 }; R.list.push(b); // chỉ dùng để dò lỗi, không lưu
+    if (/^đã h(ủy|uỷ)/i.test(note)) { b.void = 1; b.foc = /\bFOC\b/i.test(note); R.voids++; if (/\bFOC\b/i.test(note)) { R.foc.n++; R.foc.v += v; } continue; }
     const t = +(txt(r[cT]).match(/^(\d{1,2}):\d{2}/)?.[1] ?? NaN); if (!(t >= 0 && t < 24)) throw new Error(`${file}: không đọc được giờ vào của hoá đơn ${no}`);
     const pax = val(r[cP]); let paid = 0; R.pos += v; R.vat += val(r[cV]); if (cF >= 0) R.fee += val(r[cF]); R.pax += pax; R.bill++;
     R.hours[t] = (R.hours[t] || 0) + v; R.hp[t] = (R.hp[t] || 0) + pax; R.hb[t] = (R.hb[t] || 0) + 1;
-    for (const p of pays) { const m = val(r[p.i]); if (m) { R.pays[p.f] = (R.pays[p.f] || 0) + m; paid += m; } } if (Math.abs(paid - v) >= 1) R.odd.push([no, paid - v]);
+    for (const p of pays) { const m = val(r[p.i]); if (m) { R.pays[p.f] = (R.pays[p.f] || 0) + m; paid += m; } } b.paid = paid; if (Math.abs(paid - v) >= 1) R.odd.push([no, paid - v]);
   }
   if (!R.bill) throw new Error(`${file}: không có hoá đơn nào`); if (total !== null && Math.abs(total - R.pos) > 1) throw new Error(`${file}: tổng các hoá đơn không khớp dòng tổng của CukCuk`);
   R.net = R.pos - R.vat; return R;
@@ -101,6 +102,7 @@ export function join(cur, r) {
   // Đã có giờ khách vào từ bảng kê thì không để file theo thời gian ghi đè bằng giờ thanh toán
   if (r.hours && !r.bills && cur && hasHours(cur, 'hp_')) r = { ...r, hours: null, data: Object.fromEntries(Object.entries(r.data).filter(([k]) => !isCa(k))) };
   const old = Object.fromEntries(Object.entries(cur || {}).filter(([k]) => !(r.bills ? isCa(k) || ['card', 'trf', 'cardtrf', 'cash', 'debt'].includes(k) : r.hours && /^[ch]_/.test(k)))), data = { ...old, ...r.data, g: r.data.g || cur?.g || {} };
+  if (r.items && data.sur > 0 && data.g.other === data.sur) delete data.sur; // file theo món đã có phụ thu trong nhóm Khác
   if (r.bills && data.exp > 0 && data.cash >= data.exp) data.cash -= data.exp;
   for (const k in data) if (data[k] === 0) delete data[k]; return data;
 }

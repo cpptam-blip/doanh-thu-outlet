@@ -1,14 +1,15 @@
 import { computeDay, gross, period, range, dow, todayVN } from '../calc.js';
 import { esc, vnd, num, short, dmy, DOW } from '../fmt.js';
 import { $, $$, card, chip, toast, busy, dialog, bindMoney, parseMoney, money } from '../ui.js';
-import { urgents } from './overview.js'; import dayForm from './form.js'; import acct from './acct.js';
-const TABS = { cal: 'Lịch tháng', form: 'Nhập ngày', acct: 'Đối chiếu kế toán', debt: 'Công nợ', urgent: 'Đề xuất khẩn' };
+import { urgents } from './overview.js'; import dayForm from './form.js'; import acct from './acct.js'; import fix, { canFix, count } from './fix.js';
+const TABS = { cal: 'Lịch tháng', fix: 'Tìm lỗi', form: 'Nhập ngày', acct: 'Đối chiếu kế toán', debt: 'Công nợ', urgent: 'Đề xuất khẩn' };
 export default function (el, S) {
-  const os = S.sel(), show = { cal: true, form: os.some(o => S.can('edit', o)), acct: os.some(o => S.can('acct', o)), debt: S.can('view_debts'), urgent: S.can('view_ops') }, tab = show[S.q.tab] ? S.q.tab : show.acct && !show.form ? 'acct' : 'cal';
+  const os = S.sel(), show = { cal: true, fix: os.some(o => canFix(S, o)), form: os.some(o => S.can('edit', o)), acct: os.some(o => S.can('acct', o)), debt: S.can('view_debts'), urgent: S.can('view_ops') }, tab = show[S.q.tab] ? S.q.tab : show.acct && !show.form ? 'acct' : 'cal';
   if (tab === 'form' && S.q.o === 'ALL') return S.go('entry', { o: S.ids().find(o => S.can('edit', o)), tab: 'form' });
   if (tab === 'acct' && S.q.o === 'ALL') return S.go('entry', { o: S.ids().find(o => S.can('acct', o)), tab: 'acct' });
-  el.innerHTML = `<nav class="tabs" aria-label="Nhập liệu">${Object.entries(TABS).filter(([k]) => show[k]).map(([k, v]) => `<a href="${S.link('entry', { tab: k })}" ${k === tab ? 'aria-current="page"' : ''}>${v}</a>`).join('')}</nav><div id="tab"></div>`;
-  ({ cal, form, acct, debt, urgent })[tab]($('#tab', el), S, os);
+  const bad = show.fix ? count(S, os) : 0;
+  el.innerHTML = `<nav class="tabs" aria-label="Nhập liệu">${Object.entries(TABS).filter(([k]) => show[k]).map(([k, v]) => `<a href="${S.link('entry', { tab: k })}" ${k === tab ? 'aria-current="page"' : ''}>${v}${k === 'fix' && bad ? `<span><b class="cnt">${bad}</b></span>` : ''}</a>`).join('')}</nav><div id="tab"></div>`;
+  ({ cal, fix, form, acct, debt, urgent })[tab]($('#tab', el), S, os);
 }
 const ST = { draft: ['Nháp', ''], entered: ['Đã nhập', 'info'], approved: ['Đã duyệt', 'good'] };
 function cal(el, S, os) {

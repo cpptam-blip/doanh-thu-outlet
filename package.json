@@ -1,1 +1,1 @@
-{ "name": "doanh-thu-outlet", "private": true, "type": "module", "scripts": { "test": "node tests/calc.test.js && node tests/notify.test.js" } }
+{ "name": "doanh-thu-outlet", "private": true, "type": "module", "scripts": { "test": "node tests/calc.test.js && node tests/diagnose.test.js && node tests/notify.test.js" } }

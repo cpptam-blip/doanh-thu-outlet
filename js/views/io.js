@@ -2,6 +2,7 @@ import { FIELDS, scan, build, merge, items, guess, outletOf, key, clean } from '
 import { parse, combine, join, groupKey, groupOf, guessGroup } from '../cukcuk.js';
 import { GROUPS, shiftsOf, OUT, hasHours, hourAt, gross, hours, computeDay, checks, period, range, addDays, dow, todayVN, TYPES } from '../calc.js';
 import { esc, num, pct, dmy, dm, time, DOW, short } from '../fmt.js';
+import { files } from '../diagnose.js'; import { found } from './found.js';
 import { $, $$, card, chip, toast, busy, lib, download, dialog } from '../ui.js';
 let W = null; // trạng thái import đang làm
 export default function (el, S) {
@@ -47,9 +48,15 @@ function drawImp(el, S) {
 const k0 = d => Object.values(d.g || {}).some(v => v > 0);
 const srt = o => o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).sort().filter(k => o[k] !== null && o[k] !== '').map(k => [k, srt(o[k])])) : o;
 // Nhiều file CukCuk đọc cùng lúc; file dạng khác đọc từng file như trước
-async function readAll(fs, el, S) {
+export async function cukFiles(fs, S) {
   const outs = S.ids().map(o => S.D.out[o]), got = [], rest = [];
   for (const f of fs) { const wb = await book(f), name = wb.SheetNames.find(n => !wb.Workbook?.Sheets?.find(s => s.name === n)?.Hidden) || wb.SheetNames[0], r = parse(window.XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null, blankrows: true }), f.name, outs); if (r) got.push(r); else rest.push([f, wb]); }
+  return { got, rest };
+}
+export const pickOf = (S, extra = {}) => { const im = Object.fromEntries(S.raw.itemMap.map(m => [m.o + '|' + m.key, m.field])); return (o, g) => extra[groupKey(g)] ?? im[o + '|' + groupKey(g)] ?? guessGroup(g); };
+export const handOver = cuk => { W = { cuk, im: {} }; }; // Tìm lỗi chuyển file sang Import
+async function readAll(fs, el, S) {
+  const { got, rest } = await cukFiles(fs, S);
   if (got.length && rest.length) throw new Error(`${rest[0][0].name} không phải báo cáo CukCuk. Hãy import riêng file này.`); if (rest.length > 1) throw new Error('Loại file này chỉ đọc được từng file một');
   if (rest.length) return read(...rest[0], el, S);
   for (const f of got) if (f.o && !S.can('import', f.o)) throw new Error(`${f.file} là số liệu của ${S.D.out[f.o].name}. Bạn không có quyền import cho outlet này.`);
@@ -57,7 +64,7 @@ async function readAll(fs, el, S) {
 }
 const caList = (S, o, data) => { const x = computeDay(data, S.D.out[o]); return [...shiftsOf(S.D.out[o]), ...(x.ca._ ? [OUT] : [])].filter(s => x.ca[s.id]).map(s => `<div>${esc(s.name)} <b>${num(x.ca[s.id].dt)}</b></div>`).join(''); };
 function drawCuk(box, el, S, outs) {
-  const im = Object.fromEntries(S.raw.itemMap.map(m => [m.o + '|' + m.key, m.field])), pick = (o, g) => W.im[groupKey(g)] ?? im[o + '|' + groupKey(g)] ?? guessGroup(g), { recs, lost } = combine(W.cuk, pick, o => S.D.out[o]), un = W.cuk.filter(f => !f.o), today = todayVN();
+  const pick = pickOf(S, W.im), { recs, lost } = combine(W.cuk, pick, o => S.D.out[o]), un = W.cuk.filter(f => !f.o), today = todayVN();
   const P = recs.map(r => {
     const cur = S.D.rec(r.o, r.d), data = join(cur?.data, r), k = checks({ data }, S.D.out[r.o], {}), ok = gross(data.g) > 0 && data.vat > 0, items = r.items ? r.items.items.filter(i => i.amount || i.qty).map(i => [i.code, i.name, i.unit, i.qty, Math.round(i.amount), Math.round(i.disc), groupOf(r.o, i)]) : null;
     return { r, cur, data, k, items, status: ok ? 'entered' : cur?.status === 'entered' ? 'entered' : 'draft', st: r.errs.length ? [r.errs[0], 'bad'] : r.d > today ? ['Ngày tương lai', 'bad'] : cur?.status === 'approved' ? ['Đã duyệt, bỏ qua', ''] : cur ? ['Cập nhật', 'info'] : ['Thêm mới', 'good'] };
@@ -66,7 +73,7 @@ function drawCuk(box, el, S, outs) {
   box.innerHTML = card(`${W.cuk.length} file CukCuk`, `
   ${un.length ? `<div class="form" style="margin-bottom:14px">${un.map(f => `<label class="fld">${esc(f.file)}<select data-fo="${W.cuk.indexOf(f)}"><option value="">Chọn outlet</option>${outs.map(o => `<option value="${o}">${esc(S.D.out[o].name)}</option>`).join('')}</select></label>`).join('')}</div>` : ''}
   ${lost.length ? `<h3 style="margin:0 0 10px">Nhóm thực đơn chưa ghép</h3><div class="form" style="margin-bottom:14px">${lost.map(g => `<label class="fld">${esc(g)}<select data-g="${esc(groupKey(g))}"><option value="">Chọn nhóm</option>${GROUPS.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}<option value="-">Không tính doanh thu</option></select></label>`).join('')}</div>` : ''}
-  ${P.length ? `<div class="scroll" style="max-height:460px"><table><thead><tr><th class="l">Outlet</th><th class="l">Ngày</th><th class="l">File</th><th>DT+</th><th>VAT</th><th>DT++</th><th>DT++ hiện có</th><th>Pax</th><th>Bill</th><th>Thanh toán</th><th>Theo ca</th><th class="l">Trạng thái</th></tr></thead><tbody>${P.map(p => { const x = computeDay(p.data, S.D.out[p.r.o]), y = p.cur ? computeDay(p.cur.data, S.D.out[p.r.o]) : null, nt = [...p.r.notes, ...need(p)]; return `<tr${nt.length ? ' class="nx"' : ''}><td class="l">${p.r.o}</td><td class="l">${DOW[dow(p.r.d)]} ${dmy(p.r.d)}</td><td class="l">${[p.r.bills && 'Hoá đơn', p.r.hours && 'Thời gian', p.r.items && 'Món'].filter(Boolean).join('<br>')}</td>${row('', x.gross, y?.gross)}${row('', x.vat, y?.vat)}${row('', x.dt, y?.dt)}<td>${y ? num(y.dt) : '–'}</td>${row('', x.pax, y?.pax)}${row('', x.bill, y?.bill)}${row('', x.pay, y?.pay)}<td>${caList(S, p.r.o, p.data) || '–'}</td><td class="l">${chip(...p.st)}</td></tr>${nt.length ? `<tr><td class="l" colspan="12">${nt.map(t => chip(t, 'warn')).join(' ')}</td></tr>` : ''}`; }).join('')}</tbody></table></div>` : ''}
+  ${P.length ? `<div class="scroll" style="max-height:460px"><table><thead><tr><th class="l">Outlet</th><th class="l">Ngày</th><th class="l">File</th><th>DT+</th><th>VAT</th><th>DT++</th><th>DT++ hiện có</th><th>Pax</th><th>Bill</th><th>Thanh toán</th><th>Theo ca</th><th class="l">Trạng thái</th></tr></thead><tbody>${P.map(p => { const x = computeDay(p.data, S.D.out[p.r.o]), y = p.cur ? computeDay(p.cur.data, S.D.out[p.r.o]) : null, nt = [...p.r.notes, ...need(p)], fx = files(p.r, p.cur?.data, S.D.out[p.r.o]).filter(f => f.lv > 1); return `<tr${nt.length ? ' class="nx"' : ''}><td class="l">${p.r.o}</td><td class="l">${DOW[dow(p.r.d)]} ${dmy(p.r.d)}</td><td class="l">${[p.r.bills && 'Hoá đơn', p.r.hours && 'Thời gian', p.r.items && 'Món'].filter(Boolean).join('<br>')}</td>${row('', x.gross, y?.gross)}${row('', x.vat, y?.vat)}${row('', x.dt, y?.dt)}<td>${y ? num(y.dt) : '–'}</td>${row('', x.pax, y?.pax)}${row('', x.bill, y?.bill)}${row('', x.pay, y?.pay)}<td>${caList(S, p.r.o, p.data) || '–'}</td><td class="l">${chip(...p.st)}</td></tr>${nt.length ? `<tr><td class="l" colspan="12">${nt.map(t => chip(t, 'warn')).join(' ')}${fx.length ? `<div class="fxl">${fx.map(found).join('')}</div>` : ''}</td></tr>` : ''}`; }).join('')}</tbody></table></div>` : ''}
   <div class="tools" style="margin-top:16px;justify-content:flex-end"><button class="btn" data-no>Huỷ</button><button class="btn primary" data-ok ${Q.length && !lost.length && !un.length ? '' : 'disabled'}>${un.length ? 'Chưa chọn outlet' : lost.length ? `Còn ${lost.length} nhóm chưa ghép` : `Import ${Q.length} ngày`}</button></div>`);
   const re = () => drawImp(el, S); for (const s of $$('[data-fo]', box)) s.onchange = () => { W.cuk[s.dataset.fo].o = s.value || null; re(); }; for (const s of $$('[data-g]', box)) s.onchange = () => { W.im[s.dataset.g] = s.value; re(); };
   $('[data-no]', box).onclick = () => { W = null; re(); };

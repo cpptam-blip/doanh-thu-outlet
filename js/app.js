@@ -37,7 +37,7 @@ function parse() {
 }
 const RELOAD = `<button class="btn icon reb" data-reload aria-label="Tải lại dữ liệu" title="Tải lại dữ liệu">${ic('<path d="M20 11a8 8 0 1 0-2.3 6.7M20 5v6h-6"/>')}</button>`;
 function topbar() {
-  const v = VIEWS[S.view], q = S.q, rep = S.view === 'daily', one = (S.view === 'entry' && !['cal', 'acct'].includes(q.tab || 'cal')), cal = S.view === 'entry' && ['cal', 'acct'].includes(q.tab || 'cal'), kind = rep ? q.r : one ? 'day' : cal ? 'month' : q.p; S.kind = kind;
+  const v = VIEWS[S.view], q = S.q, rep = S.view === 'daily', one = (S.view === 'entry' && !['cal', 'acct', 'fix'].includes(q.tab || 'cal')), cal = S.view === 'entry' && ['cal', 'acct', 'fix'].includes(q.tab || 'cal'), kind = rep ? q.r : one ? 'day' : cal ? 'month' : q.p; S.kind = kind;
   if (!v.bar) return `<div class="top"><h1>${v.name}</h1>${RELOAD}${bell.button(S)}</div>`;
   return `<div class="top"><div class="seg" role="group" aria-label="Outlet">${(S.D.ids.length > 1 ? `<button data-o="ALL" aria-pressed="${q.o === 'ALL'}">Tất cả</button>` : '') + S.D.ids.map(o => `<button data-o="${o}" aria-pressed="${q.o === o}"><i style="background:${esc(S.D.out[o].color)}"></i>${o}</button>`).join('')}</div>
   ${one || cal ? '' : `<div class="seg" role="group" aria-label="Kỳ">${Object.entries(KINDS).filter(([k]) => !rep || REPORTS.includes(k)).map(([k, n]) => `<button data-${rep ? 'r' : 'p'}="${k}" aria-pressed="${kind === k}">${n}</button>`).join('')}</div>`}

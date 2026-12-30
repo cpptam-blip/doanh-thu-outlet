@@ -1,0 +1,53 @@
+// Số trong file này là số bịa để thử
+import assert from 'node:assert/strict';
+import { Data, checks } from '../js/calc.js';
+import { day, month, files, explain, typo, compare } from '../js/diagnose.js';
+import { parse, combine, join, guessGroup } from '../js/cukcuk.js';
+const out = { id: 'AA', name: 'AA', svc_incl: true, svc_rate: .05, capacity: 100 }, ops = Object.fromEntries(['weather', 'staff', 'tech', 'show', 'complaint', 'incident', 'goods', 'event'].map(k => [k, 'x']));
+// Ngày chuẩn: món 20.000.000 + VAT 2.000.000 = 22.000.000
+const base = { g: { beer: 12e6, food: 7e6, other: 1e6 }, vat: 2e6, pos: 22e6, card: 12e6, trf: 6e6, cash: 4e6, pax: 40, bill: 20 };
+const run = (p, a, extra = []) => { const D = new Data({ outlets: [out], daily: [{ o: 'AA', d: '2026-01-05', status: 'entered', data: { ...base, ...p } }, ...extra], ops: [{ o: 'AA', d: '2026-01-05', data: ops }], acct: a ? [{ o: 'AA', d: '2026-01-05', ...a }] : [] }); return day(D, 'AA', '2026-01-05'); };
+const has = (F, t, fix) => assert.ok(F.some(f => t.test(f.t) && (!fix || fix.test(f.fix))), JSON.stringify(F));
+assert.deepEqual(run({}), []);
+{ const F = run({ sur: 1e6 }); has(F, /Phụ thu 1\.000\.000 ₫ đang tính 2 lần/); assert.equal(F.length, 1); assert.equal(F[0].act, 'sur'); assert.ok(F[0].sure); }
+{ const F = run({ sur: 3e5, g: { beer: 12e6, food: 7.7e6, other: 1e5 } }); assert.ok(!F.some(f => f.act === 'sur' && f.sure)); }
+has(run({ g: { ...base.g, beer: 21e6 } }), /cao hơn hoá đơn 9\.000\.000/, /Beer có thể gõ đảo hai chữ số: 21\.000\.000 ₫, đúng ra là 12\.000\.000/);
+has(run({ g: { ...base.g, food: 14e6 } }), /cao hơn hoá đơn 7\.000\.000/, /một nửa nhóm Food/);
+has(run({ pos: 20e6, vat: 2e6, card: 12e6 }), /chưa gồm VAT/);
+has(run({ pos: 23.456e6 }), /DT\+\+ POS .* có thể nhập sai/, /22\.000\.000/);
+{ const F = run({ g: { beer: 12e6, food: 2.5e6, other: 1e6 } }); has(F, /thấp hơn hoá đơn 4\.500\.000/, /VAT khớp với hoá đơn/); assert.equal(F.length, 1); }
+has(run({ card: 21e6 }), /cao hơn DT\+\+ 9/, /Thẻ có thể gõ đảo/);
+has(run({ cardtrf: 6e6 }), /cao hơn DT\+\+ 6/, /Thẻ, Chuyển khoản và Thẻ\/CK|Chuyển khoản và Thẻ\/CK/);
+has(run({ exp: 1.3e6 }), /cao hơn DT\+\+ 1\.300\.000/, /Bằng đúng khoản Chi.*2\.700\.000/);
+has(run({ trf: 5.6e6 }), /thấp hơn DT\+\+ 400\.000/, /chưa thu đủ/);
+has(run({ trf: 5.6e6 }, { cash: 4e6, card: 12e6, trf: 6e6 }), /thấp hơn DT\+\+ 400\.000/, /Số kế toán khớp.*Chuyển khoản 6\.000\.000/);
+has(run({ card: 0, trf: 0, cash: 0 }), /Chưa có thanh toán/);
+has(run({}, { cash: 4e6, card: 12.5e6, trf: 5.5e6 }), /500\.000 ₫: CukCuk ghi Chuyển khoản, kế toán ghi Thẻ/);
+has(run({ exp: 5e5, cash: 3.5e6 }, { cash: 4e6, card: 12e6, trf: 6e6 }), /cao hơn CukCuk 500\.000 ₫ ở Tiền mặt/, /khoản Chi/);
+assert.deepEqual(run({}, { cash: 4e6, card: 12e6, trf: 6e6 }), []);
+has(run({}, null, [{ o: 'AA', d: '2026-01-03', status: 'entered', data: base }]), /giống hệt ngày 03\/01\/2026/);
+has(run({ pax: 15 }), /20 hoá đơn nhưng chỉ có 15 khách/); has(run({ pax: 0 }), /Thiếu Pax/);
+// Cảnh báo nào của app cũng phải có ít nhất một dòng ở Tìm lỗi
+for (const p of [{ sur: 7 }, { sur: 1e5 }, { vat: 3e6 }, { vat: 0 }, { pax: 150 }, { bill: 0 }, { disc: 2e6 }, { h_19: 5e6 }, { hp_19: 3, h_19: 22e6 }, { debt: 5e3 }, { pos: 0, card: 1 }]) { const k = checks({ data: { ...base, ...p } }, out, {}); if (k.err.length + k.warn.length) assert.ok(run(p).length, JSON.stringify([p, k])); }
+{ const D = new Data({ outlets: [out], daily: [{ o: 'AA', d: '2026-01-03', status: 'entered', data: base }, { o: 'AA', d: '2026-01-05', status: 'entered', data: { ...base, pos: 23.1e6, card: 13.1e6 } }], ops: [] }), M = month(D, ['AA'], '2026-01-05', '2026-01-06'); assert.deepEqual(M.filter(x => x.lv > 1).map(x => x.d), ['2026-01-05', '2026-01-04']); assert.equal(month(D, ['AA'], '2025-12-05', '2026-01-06').length, 0); }
+assert.equal(typo(1200, 900), 'đảo hai chữ số'); assert.equal(typo(120, 1080), 'thiếu một số 0'); assert.equal(typo(1200, -1080), 'thừa một số 0'); assert.equal(typo(1200, 100), '');
+
+// Từng hoá đơn
+const H = [['BẢNG KÊ HÓA ĐƠN'], ['Từ ngày 05/01/2026 đến ngày 05/01/2026'], ['Ngày', 'Giờ vào - ra', 'Số hóa đơn', 'Doanh thu', null, null, null, null, 'Số người', 'Khách hàng/đối tác thanh toán', null, null, 'Bàn', 'Ghi chú'], [null, null, null, 'Tổng (9)', 'Tiền hàng (1)', 'Tiền phí (2)', 'Tiền thuế GTGT (3)', 'Chưa trả', null, 'Tiền mặt', 'Chuyển khoản', 'VISA']];
+const bill = (no, t, goods, x = {}) => [1, t, String(1000 + no), goods * 1.1, goods, 0, x.vat ?? goods * .1, 0, x.pax ?? 2, x.paid ?? goods * 1.1, 0, 0, 'B' + no, x.note || ''];
+const kv = rows => ({ ...parse([...H, ...rows], 'a.xls', []), o: 'AA' }), it = rows => ({ kind: 'items', file: 'b.xls', o: 'AA', d: '2026-01-05', items: rows.map(([group, amount]) => ({ code: '', name: 'x', unit: '', qty: 1, amount, disc: 0, group })) });
+const go = (b, i, saved) => { const { recs } = combine([b, i].filter(Boolean), (o, g) => guessGroup(g), () => out); return { r: recs[0], F: files(recs[0], saved, out) }; };
+const R = [bill(1, '19:00 - 20:00', 1e6), bill(2, '19:30 - 21:00', 1.7e6), bill(3, '20:00 - 23:10', 2.3e6), bill(4, '22:00 - 00:20', 9e5), bill(5, '23:00 - 01:05', 1.45e6)];
+{ const { F } = go(kv(R), it([['Beer', 5e6]])); assert.equal(F.length, 1); assert.ok(F[0].sure); assert.deepEqual(F[0].bills.map(b => b.no), ['1004', '1005']); assert.match(F[0].fix, /00:20.*tính từ/); }
+{ const { F } = go(kv(R), it([['Beer', 7.35e6]])); assert.deepEqual(F, []); }
+{ const { F } = go(kv(R), it([['Beer', 5.65e6]])); assert.deepEqual(F[0].bills.map(b => b.no), ['1002']); assert.ok(!F[0].sure); }
+{ const { F } = go(kv(R), it([['Beer', 3.35e6]])); assert.deepEqual(F[0].bills.map(b => b.no), ['1002', '1003']); assert.equal(F[0].sure, undefined); }
+{ const { F } = go(kv(R), it([['Beer', 7.301e6]])); assert.match(F[0].fix, /Không có hoá đơn nào/); assert.ok(!F[0].bills); }
+{ const { F } = go(kv([...R, bill(6, '20:00 - 21:00', 6e5, { note: 'Đã hủy (FOC)' })]), it([['Beer', 7.95e6]])); assert.match(F[0].t, /thừa 600\.000/); assert.deepEqual(F[0].bills.map(b => b.no), ['1006']); }
+{ const { F } = go(kv([R[0], bill(2, '19:00 - 20:00', 1e6, { paid: 6e5 }), bill(3, '19:00 - 20:00', 1e6, { paid: 1.2e6 }), bill(5, '19:00 - 20:00', 1e6, { pax: 0 })])); assert.match(F.map(f => f.t).join('\n'), /1 hoá đơn thu thiếu, tổng 500\.000[^]*1 hoá đơn thu dư, tổng 100\.000[^]*chưa ghi số người[^]*thiếu số hoá đơn 1004/); }
+{ const { r } = go(kv(R), it([['Beer', 7.35e6]])), sv = { g: { beer: 7.35e6 }, pos: 8.085e6, vat: 7.35e5, pax: 11, bill: 5, cash: 8.085e6 }; assert.deepEqual(compare(sv, join(sv, r)), [['Pax', 11, 10]]); }
+assert.equal(explain([], 5), null);
+// Import lại file theo món thì bỏ phụ thu đã nằm trong nhóm Khác, phụ thu khác thì giữ
+{ const { r } = go(null, it([['Beer', 1e6], ['Phụ thu', 2e5]])); assert.equal(join({ g: {}, sur: 2e5 }, r).sur, undefined); assert.equal(join({ g: {}, sur: 3e5 }, r).sur, 3e5); }
+{ const big = Array.from({ length: 700 }, (_, i) => bill(i, '19:00 - 20:00', 1e5 + i * 5e3)), t = Date.now(); go(kv(big), it([['Beer', 1e8]])); assert.ok(Date.now() - t < 1500); }
+console.log('diagnose: ok');
