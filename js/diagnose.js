@@ -105,7 +105,7 @@ export function files(r, saved, out) {
     const gap = Math.round(bn - items), t = `${from} ${gap > 0 ? 'thiếu' : 'thừa'} ${vnd(abs(gap))} so với bảng kê`;
     if (gap > 0) {
       const e = explain(list, gap), again = 'Xuất lại file Doanh thu theo mặt hàng';
-      if (e?.how === 'late') { const mid = end(e.bills[0]) >= 1440; add({ lv: 2, sure: e.sure, t, fix: `Bằng đúng ${e.bills.length} hoá đơn thanh toán từ ${clock(e.bills[0])}. ` + (mid ? `File theo món của CukCuk đang dừng ở 0h. Kiểm tra mục "Doanh thu trong ngày được tính từ" trong Thiết lập chung của CukCuk, rồi xuất lại file và import.` : `${again} khi đã hết ngày rồi import lại.`), bills: e.bills }); }
+      if (e?.how === 'late') { const mid = end(e.bills[0]) >= 1440; add({ lv: 2, sure: e.sure, t, fix: `Bằng đúng ${e.bills.length} hoá đơn thanh toán từ ${clock(e.bills[0])}. ` + (mid ? `File theo món của CukCuk đang dừng ở 0h. Thả thêm file theo món của ngày hôm sau, xuất trước giờ mở cửa, app sẽ tự gộp phần thiếu. Để không lặp lại, kiểm tra mục "Doanh thu trong ngày được tính từ" trong Thiết lập chung của CukCuk.` : `${again} khi đã hết ngày rồi import lại.`), bills: e.bills }); }
       else if (e?.how === 'early') add({ lv: 2, t, fix: `Bằng đúng ${e.bills.length} hoá đơn đầu ngày. ${again} cho cả ngày rồi import lại.`, bills: e.bills });
       else if (e?.how === 'one') add({ lv: 2, t, fix: e.bills.length === 1 ? `Bằng đúng một hoá đơn. Mở hoá đơn này trên CukCuk, rồi ${again.toLowerCase()}.` : `Bằng đúng một trong ${e.bills.length} hoá đơn dưới đây. ${again} rồi thả vào lại.`, bills: e.bills });
       else if (e) add({ lv: 2, t, fix: `Vừa đúng tổng ${e.bills.length} hoá đơn dưới đây. Mở từng hoá đơn trên CukCuk để kiểm tra.`, bills: e.bills });

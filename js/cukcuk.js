@@ -3,7 +3,7 @@
 // "Doanh thu theo thời gian" cho DT++, VAT và từng giờ (theo giờ thanh toán) khi không có bảng kê.
 // Tên, số điện thoại khách và ghi chú trong bảng kê không được lưu.
 import { key, toNum, toDate } from './importer.js';
-import { GROUPS, isCa, hasHours } from './calc.js';
+import { GROUPS, isCa, hasHours, addDays } from './calc.js';
 
 const txt = v => String(v ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
 // "51 Võ Nguyên Giáp, Phường..." → "51 võ nguyên giáp"
@@ -75,6 +75,13 @@ export function combine(files, pick, outOf) {
     if (f.kind === 'hours') { if (r.hours) r.errs.push('Có 2 file theo thời gian'); r.hours = f; }
     else if (f.kind === 'bills') { if (r.bills) r.errs.push('Có 2 bảng kê hoá đơn'); r.bills = f; }
     else { if (r.items) r.errs.push('Có 2 file theo món'); r.items = f; }
+  }
+  // CukCuk cắt file theo món lúc 0h: món của hoá đơn sau 0h nằm trong file ngày hôm sau. Chỉ gộp khi hai số khớp đúng
+  const total = r => r.items.items.reduce((s, i) => pick(r.o, itemKey({ ...i, group: groupOf(r.o, i) })) === '-' ? s : s + i.amount - i.disc, 0);
+  for (const r of [...M.values()]) {
+    if (!r.items || !r.bills) continue; const nk = r.o + '|' + addDays(r.d, 1), x = M.get(nk), lack = r.bills.net - total(r); if (!x?.items || x.bills || x.hours || x.errs.length || !(lack > 1000) || Math.abs(lack - total(x)) > 10) continue;
+    const L = new Map(); for (const i of [...r.items.items, ...x.items.items]) { const q = JSON.stringify([i.code, i.name, i.unit, i.group]), c = L.get(q); L.set(q, c ? { ...c, qty: c.qty + i.qty, amount: c.amount + i.amount, disc: c.disc + i.disc } : i); }
+    r.items = { ...r.items, items: [...L.values()] }; r.notes.push(`Đã gộp ${Math.round(lack).toLocaleString('vi-VN')} ₫ món sau 0h từ file ngày ${x.d.slice(8)}/${x.d.slice(5, 7)}`); M.delete(nk);
   }
   for (const r of M.values()) {
     if (r.hours) { const h = r.hours; r.data.pos = Math.round(h.pos); r.data.vat = Math.round(h.vat); for (const k in h.hours) r.data['h_' + k] = Math.round(h.hours[k]); if (h.partner) r.notes.push('Chiết khấu đối tác giao hàng ' + Math.round(h.partner).toLocaleString('vi-VN') + ' ₫'); }

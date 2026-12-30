@@ -50,4 +50,6 @@ assert.equal(explain([], 5), null);
 // Import lại file theo món thì bỏ phụ thu đã nằm trong nhóm Khác, phụ thu khác thì giữ
 { const { r } = go(null, it([['Beer', 1e6], ['Phụ thu', 2e5]])); assert.equal(join({ g: {}, sur: 2e5 }, r).sur, undefined); assert.equal(join({ g: {}, sur: 3e5 }, r).sur, 3e5); }
 { const big = Array.from({ length: 700 }, (_, i) => bill(i, '19:00 - 20:00', 1e5 + i * 5e3)), t = Date.now(); go(kv(big), it([['Beer', 1e8]])); assert.ok(Date.now() - t < 1500); }
+// File theo món bị cắt lúc 0h: gộp file ngày hôm sau khi khớp đúng phần thiếu, không khớp thì để riêng
+{ const nx = m => ({ ...it([['Beer', m - 1e5], ['Food', 1e5]]), d: '2026-01-06' }), f = m => combine([nx(m), kv(R), it([['Beer', 5e6]])], (o, g) => guessGroup(g), () => out).recs, a = f(2.35e6); assert.equal(a.length, 1); assert.deepEqual([a[0].d, a[0].data.g], ['2026-01-05', { beer: 7.25e6, food: 1e5 }]); assert.deepEqual(files(a[0], null, out), []); assert.match(a[0].notes.join(), /gộp 2\.350\.000 ₫ món sau 0h từ file ngày 06\/01/); assert.equal(a[0].items.items.length, 2); assert.equal(f(2.36e6).length, 2); }
 console.log('diagnose: ok');
