@@ -81,9 +81,11 @@ export function gross(g) { return GROUPS.reduce((s, x) => s + n(g?.[x.id]), 0); 
 export function computeDay(data, out) {
   const g = data.g || {}, r = n(out.svc_rate);
   const G = gross(g), disc = n(data.disc), foc = n(data.foc), sur = n(data.sur), vat = n(data.vat), base = G - disc - foc;
-  const svc = n(data.svc) > 0 ? n(data.svc) : out.svc_incl ? Math.round(base * r / (1 + r)) : Math.round((base + sur) * r);
-  const net = base + sur - (out.svc_incl ? svc : 0);
-  const calc = net + svc + vat, dt = n(data.pos) > 0 ? n(data.pos) : calc;
+  const isvc = n(data.svc) > 0 ? n(data.svc) : out.svc_incl ? Math.round(base * r / (1 + r)) : Math.round((base + sur) * r), inet = base + sur - (out.svc_incl ? isvc : 0);
+  const calc = inet + isvc + vat, dt = n(data.pos) > 0 ? n(data.pos) : calc;
+  // Có DT++ và VAT từ bảng kê thì DT thuần tính từ bảng kê (theo giờ khách vào), không phụ thuộc file theo món đủ hay thiếu
+  const sub = n(data.pos) > vat && vat > 0 ? data.pos - vat : 0, bill0 = sub > 0 && sub !== calc - vat;
+  const svc = !bill0 ? isvc : n(data.svc) > 0 ? n(data.svc) : Math.round(sub * r / (1 + r)), net = bill0 ? sub - svc : inet, gap = bill0 ? sub - (calc - vat) : 0; // gap: hoá đơn trừ phần món
   const pax = n(data.pax), bill = n(data.bill);
   const pay = n(data.card) + n(data.trf) + n(data.cardtrf) + n(data.cash) + n(data.debt) + n(data.exp);
   const t = {}; for (const x of TYPES) t[x.id] = 0; for (const x of GROUPS) t[x.type] += n(g[x.id]);
@@ -94,7 +96,7 @@ export function computeDay(data, out) {
   for (const s of out.shifts || []) add(s.id, { dt: n(hr ? hr.r[s.id] : data['c_' + s.id]), pax: n(hp ? hp.r[s.id] : data['cp_' + s.id]), bill: n(hb ? hb.r[s.id] : data['cb_' + s.id]) });
   add('_', { dt: n(hr?.r._), pax: n(hp?.r._), bill: n(hb?.r._) });
   const focv = n(data.focv), focn = n(data.focn); // FOC ghi bằng hoá đơn huỷ trên CukCuk: chỉ theo dõi, không tính vào doanh thu
-  return { focv, focn, hs, ca, caDt, caPax, caBill, gross: G, disc, foc, sur, svc, vat, net, calc, dt, pax, bill, pay, g, t };
+  return { inet, gap, focv, focn, hs, ca, caDt, caPax, caBill, gross: G, disc, foc, sur, svc, vat, net, calc, dt, pax, bill, pay, g, t };
 }
 // ===== Đối chiếu thanh toán: số CukCuk (p) với số kế toán nhập (a) =====
 export const ACCT = [['cash', 'Tiền mặt'], ['card', 'Thẻ'], ['trf', 'Chuyển khoản']];
@@ -198,15 +200,15 @@ export class Data {
   }
   // Cộng dồn tử và mẫu, sau đó mới chia
   agg(os, dates, { est = true, only } = {}) {
-    const a = { dt: 0, net: 0, gross: 0, pax: 0, bill: 0, disc: 0, foc: 0, focv: 0, focn: 0, sur: 0, svc: 0, vat: 0, calc: 0, n: 0, nEst: 0, days: 0, g: {}, t: {}, pays: {}, ca: {}, caDt: 0, caN: 0, bDt: 0, bPax: 0, bBev: 0, bFood: 0, pNet: 0, pDt: 0, pPax: 0, bBill: 0, nv: { gross: 0, g: {}, t: {}, ca: {}, caDt: 0, bDt: 0, bBev: 0, bFood: 0 } }, w = a.nv;
+    const a = { dt: 0, net: 0, gross: 0, pax: 0, bill: 0, disc: 0, foc: 0, focv: 0, focn: 0, sur: 0, svc: 0, vat: 0, calc: 0, gap: 0, n: 0, nEst: 0, days: 0, g: {}, t: {}, pays: {}, ca: {}, caDt: 0, caN: 0, bDt: 0, bPax: 0, bBev: 0, bFood: 0, pNet: 0, pDt: 0, pPax: 0, bBill: 0, nv: { gross: 0, g: {}, t: {}, ca: {}, caDt: 0, bDt: 0, bBev: 0, bFood: 0 } }, w = a.nv;
     for (const d of dates) {
       let any = false;
       for (const o of os) {
         if (only && !only(o, d)) continue;
         const x = this.calc(o, d);
         if (!x) { const e = est && this.est(o, d); if (e) { a.dt += e.dt; a.net += e.net; a.pax += e.pax; a.pNet += e.net; a.pDt += e.dt; a.pPax += e.pax; a.nEst++; any = true; } continue; }
-        a.n++; any = true; for (const k of ['dt', 'net', 'gross', 'pax', 'bill', 'disc', 'foc', 'focv', 'focn', 'sur', 'svc', 'vat', 'calc']) a[k] += x[k];
-        const kg = div(x.net, x.gross) || 0, kd = div(x.net, x.dt) || 0; w.gross += x.net; // tỷ lệ về DT thuần: từ DT+ và từ DT++
+        a.n++; any = true; for (const k of ['dt', 'net', 'gross', 'pax', 'bill', 'disc', 'foc', 'focv', 'focn', 'sur', 'svc', 'vat', 'calc', 'gap']) a[k] += x[k];
+        const kg = div(x.inet, x.gross) || 0, kd = div(x.net, x.dt) || 0; w.gross += x.inet; // tỷ lệ về DT thuần: từ DT+ và từ DT++
         for (const k in x.t) { a.t[k] = (a.t[k] || 0) + x.t[k]; w.t[k] = (w.t[k] || 0) + x.t[k] * kg; }
         for (const { id } of [...GROUPS, ...WINES]) { a.g[id] = (a.g[id] || 0) + n(x.g[id]); w.g[id] = (w.g[id] || 0) + n(x.g[id]) * kg; }
         const r = this.rec(o, d).data; for (const k of ['card', 'trf', 'cardtrf', 'cash', 'debt', 'exp']) a.pays[k] = (a.pays[k] || 0) + n(r[k]);

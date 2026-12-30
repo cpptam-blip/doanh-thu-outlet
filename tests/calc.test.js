@@ -71,6 +71,9 @@ const j2 = join({ g: {}, pax: 1, cardtrf: 9, cash: 9, exp: 100, cp_d2: 3, c_d2: 
 const x2 = computeDay(j2, ok2); assert.deepEqual([x2.focv, x2.focn, x2.dt], [9900, 1, 4400]); assert.deepEqual([x2.ca.d2, x2.ca.d3, x2.caPax, x2.caBill], [{ dt: 2200, pax: 4, bill: 2 }, { dt: 2200, pax: 5, bill: 1 }, 9, 3]); // 22h chia đôi, tổng Pax và Bill giữ nguyên
 const j3 = join(j2, cb.recs[0]); assert.deepEqual([j3.h_18, j3.h_17, j3.hp_22], [1100, undefined, 2]);
 assert.throws(() => parse(BF('A'), 'f.xls', [ok2]), /đang lọc/); assert.throws(() => parse(BF('Tất cả', 5), 'g.xls', [ok2]), /không khớp/);
+// DT thuần lấy từ bảng kê: file theo món thiếu hay thừa thì DT thuần vẫn đúng; nhóm món chỉ có phần trong file (số giả định)
+for (const g of [2100, 1050, 3150]) { const x = computeDay({ g: { beer: g }, pos: 2310, vat: 210, pax: 1 }, ok2), A = new Data({ outlets: [ok2], daily: [{ o: ok2.id, d: '2026-12-05', status: 'entered', data: { g: { beer: g }, pos: 2310, vat: 210, pax: 1 } }] }).agg([ok2.id], ['2026-12-05']); assert.deepEqual([x.net, x.svc, x.gap, x.calc], [2000, 100, 2100 - g, g + 210]); assert.deepEqual([A.net, A.nv.gross, A.gap], [2000, g / 1.05, 2100 - g]); }
+{ const x = computeDay({ g: { beer: 1000 }, sur: 100, pos: 2310, vat: 210 }, { ...ok2, svc_incl: false }); assert.deepEqual([x.net, x.svc], [2000, 100]); assert.equal(computeDay({ g: { beer: 2100 }, pos: 2310 }, ok2).net, 2000); }
 console.log('calc: ok');
 // Xem theo DT thuần: nhóm món, ca, DT/Bill quy đủ về DT thuần; Pax, Bill giữ nguyên
 import { inKey } from '../js/calc.js';

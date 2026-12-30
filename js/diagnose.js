@@ -28,7 +28,7 @@ function goods(d, x, L) {
   const twice = GROUPS.filter(k => is(n(g[k.id]) / 2)), same = GROUPS.filter(k => is(n(g[k.id])));
   if (more && twice.length === 1) return { lv: 2, t: head, fix: `Bằng đúng một nửa nhóm ${twice[0].name}. Nhóm này có thể bị cộng 2 lần.`, to: 'form' };
   if (more && same.length === 1) return { lv: 2, t: head, fix: `Bằng đúng nhóm ${same[0].name}. Số này có thể đã nằm trong một nhóm khác.`, to: 'form' };
-  const ok = v => v >= L.vatMin - 5e-5 && v <= L.vatMax + 5e-5, bill = x.vat / (d.pos - x.vat), item = x.vat / (x.net + x.svc), side = x.vat > 0 && ok(bill) && !ok(item) ? 'VAT khớp với hoá đơn, nên số sai nằm ở phần món. ' : x.vat > 0 && !ok(bill) && ok(item) ? 'VAT khớp với phần món, nên số sai nằm ở DT++ POS. ' : '';
+  const ok = v => v >= L.vatMin - 5e-5 && v <= L.vatMax + 5e-5, bill = x.vat / (d.pos - x.vat), item = x.vat / (x.calc - x.vat), side = x.vat > 0 && ok(bill) && !ok(item) ? 'VAT khớp với hoá đơn, nên số sai nằm ở phần món. ' : x.vat > 0 && !ok(bill) && ok(item) ? 'VAT khớp với phần món, nên số sai nằm ở DT++ POS. ' : '';
   return { lv: 2, t: head, fix: side + 'Thả bảng kê hoá đơn và file theo món vào ô ở trên để tìm ra hoá đơn bị lệch.', to: 'io' };
 }
 function pays(d, x, L, a) {
