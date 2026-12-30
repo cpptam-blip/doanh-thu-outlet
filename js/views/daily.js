@@ -6,6 +6,7 @@ import { columns, ring } from '../charts.js';
 import { dow } from '../calc.js';
 import { kv, strip, money, bad, periodSheet } from './period.js';
 import { canFix, look } from './fix.js';
+const canMonth = (S, o) => S.can('x_month', o);
 
 export function sheet(S, os, d) {
   const D = S.D, key = S.q.m === 'net' ? 'net' : 'dt', un = key === 'net' ? 'DT thuần' : 'DT++', V = a => inKey(a, key), T = (xs, ds) => key === 'net' ? D.sumTargetNet(xs, ds) : D.sumTarget(xs, ds), all = os.length > 1, c = ctx(S, os, 'day', d), m = ctx(S, os, 'month', d), A = c.A, W = V(A), out = all ? { name: 'Toàn hệ thống', color: '#14233a' } : D.out[os[0]];
@@ -48,11 +49,12 @@ async function asDesktop(fn) {
   finally { back?.(); paint(); scrollTo(0, y); cover.remove(); }
 }
 export default function (el, S) {
-  const kind = S.kind, day = kind === 'day', one = (xs, d) => day ? sheet(S, xs, d) : periodSheet(S, xs, kind, d), os = S.sel(), d = S.q.d, suf = S.q.m === 'net' ? '_DT_thuan' : '', all = os.length > 1, r = day && !all && S.D.rec(os[0], d), ok = r && S.D.counted(r), k = ok && S.can('view_draft', os[0]) && S.D.check(os[0], d);
-  el.innerHTML = `<div class="tools noprint" style="justify-content:flex-end;margin-bottom:14px">${k ? [...k.err.map(x => chip(x, 'bad')), ...k.warn.map(x => chip(x, 'warn'))].join('') : ''}${os.some(o => canFix(S, o)) ? '<button class="btn" data-fix>Tìm lỗi</button>' : ''}${ok && r.status === 'entered' && S.can('approve', os[0]) ? '<button class="btn" data-ap="approved">Duyệt</button>' : ''}${ok && r.status === 'approved' && S.can('approve', os[0]) ? '<button class="btn" data-ap="entered">Mở khoá</button>' : ''}${day && !all && S.can('edit', os[0]) && r?.status !== 'approved' ? `<a class="btn" href="${S.link('entry', { tab: 'form' })}">Nhập / sửa</a>` : ''}${S.can('export') || os.some(o => canFix(S, o)) ? '<button class="btn" data-png>Ảnh PNG</button>' : ''}${S.can('export') ? '<button class="btn primary" data-pdf>In / PDF</button>' : ''}</div>` + one(os, d) + (all ? os.map(o => one([o], d)).join('') : '');
+  const kind = S.kind, day = kind === 'day', one = (xs, d) => day ? sheet(S, xs, d) : periodSheet(S, xs, kind, d), os = S.sel(), d = S.q.d, suf = S.q.m === 'net' ? '_DT_thuan' : '', all = os.length > 1, r = day && !all && S.D.rec(os[0], d), ok = r && S.D.counted(r), k = ok && S.can('view_draft', os[0]) && S.D.check(os[0], d), mon = kind === 'month' ? os.filter(o => canMonth(S, o)) : [];
+  el.innerHTML = `<div class="tools noprint" style="justify-content:flex-end;margin-bottom:14px">${k ? [...k.err.map(x => chip(x, 'bad')), ...k.warn.map(x => chip(x, 'warn'))].join('') : ''}${os.some(o => canFix(S, o)) ? '<button class="btn" data-fix>Tìm lỗi</button>' : ''}${ok && r.status === 'entered' && S.can('approve', os[0]) ? '<button class="btn" data-ap="approved">Duyệt</button>' : ''}${ok && r.status === 'approved' && S.can('approve', os[0]) ? '<button class="btn" data-ap="entered">Mở khoá</button>' : ''}${day && !all && S.can('edit', os[0]) && r?.status !== 'approved' ? `<a class="btn" href="${S.link('entry', { tab: 'form' })}">Nhập / sửa</a>` : ''}${S.can('export') || os.some(o => canFix(S, o)) ? '<button class="btn" data-png>Ảnh PNG</button>' : ''}${S.can('export') ? `<button class="btn ${mon.length ? '' : 'primary'}" data-pdf>In / PDF</button>` : ''}${mon.length ? '<button class="btn primary" data-mon>Export báo cáo tháng</button>' : ''}</div>` + one(os, d) + (all ? os.map(o => one([o], d)).join('') : '');
   const P = period(kind, d), file = `Bao_cao_${{ day: 'ngay', week: 'tuan', month: 'thang', year: 'nam' }[kind]}_`, when = day ? d : kind === 'week' ? `${P.from}_${P.to}` : d.slice(0, kind === 'month' ? 7 : 4);
   const on = (q, f) => { const b = $(q, el); if (b) b.onclick = () => busy(b, () => f(b)); };
   on('[data-fix]', () => { if (day && !all) look(os[0], d); S.go('entry', { tab: 'fix' }); });
+  on('[data-mon]', async () => (await import('./monthly.js')).open(S, mon, d));
   on('[data-ap]', async b => { await S.api.setStatus(os[0], [d], b.dataset.ap); toast(b.dataset.ap === 'approved' ? 'Đã duyệt' : 'Đã mở khoá'); await S.refresh(); });
   // Mỗi báo cáo vừa một trang A4; màn hình nhỏ thì đo theo khổ máy tính rồi mới thu
   const zoom = () => { for (const s of $$('.sheet', el)) s.style.setProperty('--pz', Math.min(1, 1015 / (s.scrollHeight - 60) * (734 / 726) * (innerWidth > 820 ? 1 : .96)).toFixed(3)); }, fit = () => innerWidth > 820 ? zoom() : desk(zoom); onbeforeprint = fit;

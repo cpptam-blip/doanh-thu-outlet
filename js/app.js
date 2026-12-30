@@ -17,7 +17,7 @@ const VIEWS = {
 export const KINDS = { day: 'Ngày', week: 'Tuần', month: 'Tháng', quarter: 'Quý', year: 'Năm' };
 const REPORTS = ['day', 'week', 'month', 'year']; // q.r: kỳ của mục Báo cáo, mặc định là ngày
 export const S = { me: null, role: null, raw: null, D: null, q: {}, view: 'overview', api };
-const WRITE = ['edit', 'approve', 'import', 'targets', 'settings', 'acct'], within = (xs, o) => o ? xs.includes('*') || xs.includes(o) : xs.length > 0;
+const WRITE = ['edit', 'approve', 'import', 'targets', 'settings', 'acct', 'x_month'], within = (xs, o) => o ? xs.includes('*') || xs.includes(o) : xs.length > 0;
 S.can = (p, o) => !!S.role?.perms.includes(p) && within(S.me.outlets, o) && (!WRITE.includes(p) || within(S.role.write_outlets || ['*'], o));
 S.ids = () => S.D.ids; S.sel = () => S.q.o === 'ALL' ? S.D.ids : [S.q.o];
 S.go = (view, q = {}) => { const p = new URLSearchParams({ ...S.q, tab: '', r: '', ...q }); for (const [k, v] of [...p]) if (!v || (k === 'm' && v === 'dt') || (k === 'r' && v === 'day')) p.delete(k); location.hash = '#/' + view + '?' + p; };
