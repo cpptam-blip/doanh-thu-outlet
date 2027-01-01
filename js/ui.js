@@ -38,6 +38,8 @@ export function bindMoney(root, onChange) {
   }
 }
 const mark = i => { const v = parseMoney(i.value); i.setAttribute('aria-invalid', Number.isNaN(v) || v < 0 ? 'true' : 'false'); };
+// Khung đang cuộn: trên điện thoại là phần nội dung, trên máy tính là cả trang
+export const scroller = () => { const m = $('.shell>main'); return m && getComputedStyle(m).overflowY === 'auto' ? m : document.scrollingElement; };
 export function initTip() {
   const t = $('#tip'); let on = null;
   const show = e => { const x = e.target.closest?.('[data-t]'); if (!x) { t.hidden = true; on?.classList?.remove('on'); on = null; return; } if (x !== on) { on?.classList?.remove('on'); on = x; x.classList.add('on'); const [h, ...r] = x.dataset.t.split('\n'); t.innerHTML = `<b>${esc(h)}</b>` + r.map(l => { const [a, b] = l.split('|'); return `<div><span>${esc(a)}</span><strong>${esc(b ?? '')}</strong></div>`; }).join(''); } t.hidden = false; const w = t.offsetWidth, hh = t.offsetHeight; t.style.left = Math.max(8, Math.min(innerWidth - w - 8, e.clientX + 14)) + 'px'; t.style.top = (e.clientY + hh + 20 > innerHeight ? Math.max(8, e.clientY - hh - 12) : e.clientY + 14) + 'px'; };

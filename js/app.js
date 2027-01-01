@@ -1,7 +1,7 @@
 import * as api from './api.js';
 import { Data, todayVN, period, shift } from './calc.js';
 import { esc, dmy, dm, DOWL } from './fmt.js';
-import { $, $$, paint, resetCharts, toast, initTip, busy, dialog } from './ui.js';
+import { $, $$, paint, resetCharts, scroller, toast, initTip, busy, dialog } from './ui.js';
 import overview from './views/overview.js'; import daily from './views/daily.js'; import analysis from './views/analysis.js';
 import entry from './views/entry.js'; import io from './views/io.js'; import settings from './views/settings.js'; import * as bell from './notify.js';
 
@@ -46,11 +46,13 @@ function topbar() {
 }
 let drawn = '';
 export function render() {
-  parse(); resetCharts(); const same = drawn === location.hash, y = scrollY, v = VIEWS[S.view]; S.dirty = false;
+  parse(); resetCharts(); const same = drawn === location.hash, y = scroller().scrollTop, v = VIEWS[S.view]; S.dirty = false;
   $('#app').innerHTML = `<div class="shell"><nav class="nav" aria-label="Chính"><div class="brand"><img src="icon.svg" alt="">Doanh thu Outlet</div>${S.allowed.map(k => `<a href="${S.link(k)}" ${k === S.view ? 'aria-current="page"' : ''}>${VIEWS[k].icon}<span class="nl">${VIEWS[k].name}</span><span class="ns">${VIEWS[k].short}</span></a>`).join('')}<details class="acc"><summary>${esc(S.me.name || S.role.name)}</summary><div class="pop"><p>${esc(S.email)}<br><span class="muted">${esc(S.role.name)}</span></p><button class="btn" data-theme-t>Đổi sáng, tối</button><button class="btn" data-pw>Đổi mật khẩu</button><button class="btn" data-out>Đăng xuất</button></div></details></nav><main>${topbar()}${bell.invite(S)}<div id="view"></div><div class="mob"><span class="muted">${esc(S.email)}</span><button class="btn tiny" data-theme-t>Sáng / tối</button><button class="btn tiny" data-pw>Mật khẩu</button><button class="btn tiny" data-out>Đăng xuất</button></div></main></div>`;
-  document.title = v.name + ' · Doanh thu Outlet'; v.v($('#view'), S); paint(); if (same) scrollTo(0, y); else if (drawn.split('?')[0] !== location.hash.split('?')[0]) scrollTo(0, 0); drawn = location.hash;
+  document.title = v.name + ' · Doanh thu Outlet'; v.v($('#view'), S); paint(); scroller().scrollTop = same || drawn.split('?')[0] === location.hash.split('?')[0] ? y : 0; drawn = location.hash;
   const di = $('.date input'); if (di) { di.onchange = () => di.value && S.go(S.view, { ...S.q, d: di.value }); di.onclick = () => { try { di.showPicker(); } catch { } }; }
 }
+// iOS có lúc đẩy lệch cả trang khi mở bàn phím rồi không trả lại: gõ xong thì đưa về đúng chỗ
+document.addEventListener('focusout', () => setTimeout(() => { if (scroller() !== document.scrollingElement && !document.activeElement?.matches('input,textarea,select')) scrollTo(0, 0); }, 120));
 const leave = () => !S.dirty || confirm('Số liệu vừa nhập chưa được lưu. Rời trang này?');
 document.addEventListener('click', e => {
   for (const a of $$('.acc[open]')) if (!a.contains(e.target)) a.open = false;

@@ -1,7 +1,7 @@
 import { ctx, delta, mk, caBar, caTable, hourChart, sName } from './common.js';
 import { hasHours, inKey, OPS, range, period, daysIn, ymOf, addDays } from '../calc.js';
 import { esc, num, pct, short, dmy, DOWL } from '../fmt.js';
-import { chart, paint, chip, lib, busy, download, $, $$, toast } from '../ui.js';
+import { chart, paint, chip, lib, busy, download, $, $$, toast, scroller } from '../ui.js';
 import { columns, ring } from '../charts.js';
 import { dow } from '../calc.js';
 import { kv, strip, money, bad, periodSheet } from './period.js';
@@ -43,10 +43,10 @@ function wide() {
 const desk = fn => { const back = wide(); try { fn(); } finally { back(); } };
 // Ảnh luôn xuất theo khổ máy tính, không phụ thuộc cỡ cửa sổ, để bảng không bị cắt
 async function asDesktop(fn) {
-  const y = scrollY, cover = document.createElement('div'); let back;
+  const y = scroller().scrollTop, cover = document.createElement('div'); let back;
   cover.className = 'shotcover'; cover.textContent = 'Đang tạo ảnh…'; document.body.append(cover);
   try { back = wide(); paint(); await document.fonts.ready; await fn(); }
-  finally { back?.(); paint(); scrollTo(0, y); cover.remove(); }
+  finally { back?.(); paint(); scroller().scrollTop = y; cover.remove(); }
 }
 export default function (el, S) {
   const kind = S.kind, day = kind === 'day', one = (xs, d) => day ? sheet(S, xs, d) : periodSheet(S, xs, kind, d), os = S.sel(), d = S.q.d, suf = S.q.m === 'net' ? '_DT_thuan' : '', all = os.length > 1, r = day && !all && S.D.rec(os[0], d), ok = r && S.D.counted(r), k = ok && canFix(S, os[0]) && S.D.check(os[0], d), mon = kind === 'month' ? os.filter(o => canMonth(S, o)) : [];
