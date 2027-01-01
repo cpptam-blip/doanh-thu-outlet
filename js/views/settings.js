@@ -2,7 +2,7 @@ import { TYPES, LIMITS, monthTargets, factor, n, DAY0, DAY1, hm, shiftsOf } from
 import { SC, sColor } from './common.js';
 import { esc, num, pct, dmy, time, DOW, short } from '../fmt.js';
 import { $, $$, card, chip, toast, busy, dialog, bindMoney, parseMoney, money } from '../ui.js';
-export const PERMS = { view: 'Xem doanh thu đã duyệt', view_draft: 'Xem số chưa duyệt', view_ops: 'Xem vận hành', view_debts: 'Xem công nợ', edit: 'Nhập và sửa số', acct: 'Nhập số kế toán', approve: 'Duyệt và mở khoá', import: 'Import', export: 'Export', x_month: 'Export báo cáo tháng', targets: 'Sửa mục tiêu', settings: 'Sửa thông số outlet', users: 'Người dùng và vai trò', audit: 'Xem nhật ký', n_remind: 'Nhận nhắc chốt số', n_target: 'Nhận thông báo target ngày' };
+export const PERMS = { view: 'Xem doanh thu đã duyệt', view_draft: 'Xem số chưa duyệt', view_ops: 'Xem vận hành', view_debts: 'Xem công nợ', edit: 'Nhập và sửa số', acct: 'Nhập số kế toán', approve: 'Duyệt và mở khoá', import: 'Import', export: 'Export', x_month: 'Export báo cáo tháng', errs: 'Thấy nhãn lỗi và Tìm lỗi', targets: 'Sửa mục tiêu', settings: 'Sửa thông số outlet', users: 'Người dùng và vai trò', audit: 'Xem nhật ký', n_remind: 'Nhận nhắc chốt số', n_target: 'Nhận thông báo target ngày' };
 const TABS = { users: ['Người dùng', 'users'], roles: ['Vai trò', 'users'], targets: ['Mục tiêu', 'targets'], outlets: ['Outlet', 'settings'], audit: ['Nhật ký', 'audit'] };
 export default function (el, S) {
   const ts = Object.entries(TABS).filter(([, t]) => S.can(t[1])), tab = ts.some(t => t[0] === S.q.tab) ? S.q.tab : ts[0][0];

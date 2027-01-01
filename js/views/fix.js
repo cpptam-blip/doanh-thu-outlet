@@ -5,7 +5,7 @@ import { todayVN, dow } from '../calc.js';
 import { esc, num, dm, dmy, DOW } from '../fmt.js';
 import { $, $$, card, chip, toast, busy, dialog } from '../ui.js';
 import { cukFiles, pickOf, handOver } from './io.js'; import { found } from './found.js';
-export const canFix = (S, o) => ['edit', 'approve', 'import', 'acct'].some(p => S.can(p, o));
+export const canFix = (S, o) => S.can('errs', o); // nhãn lỗi, cảnh báo và Tìm lỗi chỉ hiện cho vai trò có quyền này, theo outlet được sửa
 let F = null, at = ''; // F: file đang dò, chỉ nằm trong máy, không lưu
 export const look = (o, d) => { at = o + '|' + d; };
 const list = (S, os) => month(S.D, os.filter(o => canFix(S, o)), S.q.d, todayVN());
