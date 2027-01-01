@@ -113,7 +113,7 @@ export default function form(el, S, o, ST) {
   for (const b of $$('[data-sv]', el)) b.onclick = async () => {
     const { data, ops, bad } = read(), st = b.dataset.sv; if (bad) return toast('Có ô nhập chưa đúng', true); if (st === 'entered' && !gross(data.g)) return toast('Chưa có doanh thu', true);
     if (r?.data.reason && st === 'draft') data.reason = r.data.reason;
-    if (st === 'entered') { const k = checks({ data }, out, { taAvg: D.taAvg(o, d), ops: vo ? ops : null }), X = [...k.err, ...k.warn]; if (X.length) { const a = await dialog('Kiểm tra trước khi chốt', `<div class="tools">${k.err.map(x => chip(x, 'bad')).join('')}${k.warn.map(x => chip(x, 'warn')).join('')}</div><label class="fld">Lý do<textarea name="reason" rows="2" required maxlength="500">${esc(r?.data.reason || '')}</textarea></label>`, { ok: 'Vẫn chốt', cancel: 'Quay lại sửa' }); if (!a) return; data.reason = a.reason.trim(); } }
+    if (st === 'entered') { const k = checks({ data }, out, { d, taAvg: D.taAvg(o, d), ops: vo ? ops : null }), X = [...k.err, ...k.warn]; if (X.length) { const a = await dialog('Kiểm tra trước khi chốt', `<div class="tools">${k.err.map(x => chip(x, 'bad')).join('')}${k.warn.map(x => chip(x, 'warn')).join('')}</div><label class="fld">Lý do<textarea name="reason" rows="2" required maxlength="500">${esc(r?.data.reason || '')}</textarea></label>`, { ok: 'Vẫn chốt', cancel: 'Quay lại sửa' }); if (!a) return; data.reason = a.reason.trim(); } }
     busy(b, async () => {
       await S.api.saveDays([{ o, d, status: st, data, ops: vo ? ops : null, v: r ? r.v : null }]); localStorage.removeItem(kd); S.dirty = false; await S.reload();
       if (st === 'draft') { toast('Đã lưu nháp'); S.go('entry', { o, d, tab: 'form' }); S.refresh(); return; }

@@ -1,6 +1,6 @@
 // Tìm nguyên nhân lệch số. day(): từ số đã lưu trong app. files(): đối chiếu từng hoá đơn khi có file CukCuk.
 // Mỗi kết quả: { lv: 2 phải sửa | 1 nên xem, sure: chắc chắn hay chỉ là khả năng, t: lỗi gì, fix: sửa thế nào, to: nơi sửa, act, bills }
-import { GROUPS, ACCT, LIMITS, OPS, CKDAY, n, gross, computeDay, checks, range, period, hm } from './calc.js';
+import { GROUPS, ACCT, limitsOf, vat10, OPS, CKDAY, n, gross, computeDay, checks, range, period, hm } from './calc.js';
 import { vnd, dmy, pct } from './fmt.js';
 const PAY = [['card', 'Thẻ'], ['trf', 'Chuyển khoản'], ['cardtrf', 'Thẻ/CK'], ['cash', 'Tiền mặt'], ['debt', 'Công nợ'], ['exp', 'Chi']];
 const gName = id => GROUPS.find(g => g.id === id).name, abs = Math.abs, NOTE = 'ghi lý do khi chốt số';
@@ -57,7 +57,7 @@ function acct(d, R) {
 // Tất cả lỗi của một ngày; [] là không có gì phải sửa, null là ngày chưa cần có số
 export function day(D, o, d) {
   const r = D.rec(o, d), out = D.out[o]; if (!r) return [{ lv: 2, sure: true, t: 'Chưa nhập số', fix: 'Import bảng kê hoá đơn và file theo món của ngày này.', to: 'io', miss: 1 }];
-  const x = computeDay(r.data, out), L = { ...LIMITS, ...(out.limits || {}) }, F = [], add = f => { if (f) F.push(f); };
+  const x = computeDay(r.data, out), L = limitsOf(out, d), F = [], add = f => { if (f) F.push(f); };
   if (!(x.gross > 0)) return [{ lv: 2, sure: true, t: n(r.data.pos) ? 'Chưa có doanh thu nhóm hàng' : 'Mới tạo, chưa có số', fix: 'Import file Doanh thu theo mặt hàng của ngày này.', to: 'io' }];
   if (r.status === 'draft') add({ lv: 2, sure: true, t: 'Đang ở trạng thái Nháp', fix: 'Mở ngày này, kiểm tra và bấm lưu để số được tính vào báo cáo.', to: 'form' });
   const k = checks(r, out, { taAvg: D.taAvg(o, d) }), has = s => k.warn.some(w => w.startsWith(s));
@@ -65,7 +65,7 @@ export function day(D, o, d) {
   add(goods(r.data, x, L)); add(pays(r.data, x, L, D.acct.get(o + '|' + d))); F.push(...acct(r.data, D.recon(o, d)));
   if (!x.pax) add({ lv: 2, sure: true, t: 'Thiếu Pax', fix: 'Import bảng kê hoá đơn hoặc nhập số khách.', to: 'form' }); if (!x.bill) add({ lv: 2, sure: true, t: 'Thiếu Bill', fix: 'Import bảng kê hoá đơn hoặc nhập số hoá đơn.', to: 'form' });
   if (!x.vat) add({ lv: 2, sure: true, t: 'Chưa có VAT', fix: 'Import bảng kê hoá đơn hoặc nhập VAT.', to: 'form' });
-  else if (has('VAT') && !F.some(f => f.to && /Phần món|DT\+\+ POS|Phụ thu/.test(f.t))) add({ lv: 1, t: `VAT ${pct(x.vat / (x.net + x.svc))} khác thường`, fix: `Bình thường từ ${pct(L.vatMin, 0)} đến ${pct(L.vatMax, 0)}. So lại VAT với CukCuk.`, to: 'form' });
+  else if (has('VAT') && !F.some(f => f.to && /Phần món|DT\+\+ POS|Phụ thu/.test(f.t))) add({ lv: 1, t: vat10(d) ? `VAT ${pct(x.vat / (x.net + x.svc), 2)}, phải là 10%` : `VAT ${pct(x.vat / (x.net + x.svc))} khác thường`, fix: vat10(d) ? 'Từ 01/01/2027 mọi mặt hàng là 10%. Thả bảng kê hoá đơn vào ô ở trên để tìm hoá đơn sai thuế, rồi sửa thuế suất của món trong CukCuk.' : `Bình thường từ ${pct(L.vatMin, 0)} đến ${pct(L.vatMax, 0)}. So lại VAT với CukCuk.`, to: 'form' });
   if (x.caDt > 0 && abs(x.caDt - x.dt) > L.pay) add({ lv: 1, sure: true, t: `Tổng các ca lệch DT++ ${vnd(abs(x.caDt - x.dt))}`, fix: 'Import lại bảng kê hoá đơn, các ca sẽ tự chia lại.', to: 'io' });
   if (has('Pax các ca') || has('Bill các ca')) add({ lv: 1, sure: true, t: `${has('Pax các ca') ? 'Pax' : 'Bill'} các ca khác tổng cả ngày`, fix: 'Import lại bảng kê hoá đơn.', to: 'io' });
   if (x.pax && x.bill && x.bill > x.pax) add({ lv: 1, t: `${x.bill} hoá đơn nhưng chỉ có ${x.pax} khách`, fix: 'Pax và Bill có thể nhập ngược, hoặc nhiều hoá đơn chưa ghi số người.', to: 'form' }); else if (has('Khách/Bill')) add({ lv: 1, t: `Trung bình ${(x.pax / x.bill).toFixed(1).replace('.', ',')} khách một hoá đơn, khác thường`, fix: 'So lại Pax và Bill với CukCuk.', to: 'form' });
@@ -119,7 +119,7 @@ export function files(r, saved, out) {
   if (owe.length) add({ lv: 2, sure: true, t: `${owe.length} hoá đơn thu thiếu, tổng ${vnd(sum(owe, x => x.v - x.paid))}`, fix: 'Mở hoá đơn trên CukCuk, ghi đủ hình thức thanh toán hoặc chuyển sang công nợ.', bills: owe, pay: 1 });
   if (over.length) add({ lv: 2, sure: true, t: `${over.length} hoá đơn thu dư, tổng ${vnd(sum(over, x => x.paid - x.v))}`, fix: 'Mở hoá đơn trên CukCuk, xem có ghi trùng hình thức thanh toán không.', bills: over, pay: 1 });
   if (b?.pays.voucher) add({ lv: 1, sure: true, t: `Có ${vnd(b.pays.voucher)} trả bằng voucher`, fix: `Khoản này làm thanh toán thấp hơn DT++. Không phải thu thiếu, ${NOTE}.` });
-  const L = { ...LIMITS, ...(out.limits || {}) }, vt = live.filter(x => x.v > 0 && (x.vat / net(x) < L.vatMin - .001 || x.vat / net(x) > L.vatMax + .001)); if (vt.length) add({ lv: 1, sure: true, t: `${vt.length} hoá đơn có VAT ngoài ${pct(L.vatMin, 0)}–${pct(L.vatMax, 0)}`, fix: 'Kiểm tra thuế của món trong các hoá đơn này.', bills: vt, vat: 1 });
+  const L = limitsOf(out, r.d), vt = live.filter(x => x.v > 0 && (x.vat / net(x) < L.vatMin - .001 || x.vat / net(x) > L.vatMax + .001)); if (vt.length) add({ lv: 1, sure: true, t: `${vt.length} hoá đơn có VAT ${vat10(r.d) ? 'khác 10%' : `ngoài ${pct(L.vatMin, 0)}–${pct(L.vatMax, 0)}`}`, fix: 'Kiểm tra thuế của món trong các hoá đơn này.', bills: vt, vat: 1 });
   const np = live.filter(x => !x.pax && x.v > 0); if (np.length) add({ lv: 1, sure: true, t: `${np.length} hoá đơn chưa ghi số người`, fix: 'Bổ sung số người trên CukCuk để Pax đúng.', bills: np });
   const seen = new Map(), dup = []; for (const x of list) seen.has(x.no) ? dup.push(x) : seen.set(x.no, x); if (dup.length) add({ lv: 2, sure: true, t: `${dup.length} số hoá đơn xuất hiện 2 lần`, fix: 'Xuất lại bảng kê hoá đơn.', bills: dup });
   const no = [...seen.keys()].filter(x => /^\d{4,15}$/.test(x)).map(Number).sort((a, b) => a - b), hole = []; if (no.length === seen.size && no.length > 1 && no.at(-1) - no[0] < no.length + 6) for (let i = no[0]; i < no.at(-1); i++) if (!seen.has(String(i).padStart([...seen.keys()][0].length, '0'))) hole.push(i);

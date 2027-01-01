@@ -1,6 +1,6 @@
 // Kiểm thử công thức bằng số giả định
 import assert from 'node:assert/strict';
-import { computeDay, checks, monthTargets, factor, period, prevDate, lastYear, addMonths, Data } from '../js/calc.js';
+import { computeDay, checks, monthTargets, factor, period, prevDate, lastYear, addMonths, Data, shiftAt } from '../js/calc.js';
 const incl = { id: 'A', name: 'A', svc_rate: 0.05, svc_incl: true, vat_eff: 0.1, capacity: 100, coef: [1, 1, 1, 1, 2, 2, 2] }, excl = { ...incl, svc_incl: false };
 const near = (a, b, e = 1) => assert.ok(Math.abs(a - b) <= e, `${a} ≠ ${b}`);
 
@@ -12,6 +12,17 @@ assert.equal(computeDay({ g: { beer: 1000 }, pos: 5000 }, incl).dt, 5000);
 let k = checks({ data: { g: { beer: 1050000 }, vat: 105000, cash: 1155000, pax: 5, bill: 2 } }, incl); assert.deepEqual([k.err, k.warn], [[], []]);
 k = checks({ data: { g: { beer: 1050000 }, vat: 105000, cash: 1000000, pax: 5 } }, incl); assert.equal(k.err.length, 2);
 assert.ok(checks({ data: { g: {} } }, incl).empty);
+
+// VAT: năm 2026 theo outlet, từ 01/01/2027 là 10%
+{ const o8 = { ...incl, vat_eff: 0.0948, limits: { vatMin: 0.08, vatMax: 0.1 } }, rec = (d, vat) => ({ d, data: { g: { beer: 1050000 }, vat, cash: 1050000 + vat, pax: 5, bill: 2 } });
+  near(factor(o8, '2026-12'), 1.05 * 1.0948, 1e-9); near(factor(o8, '2027-01'), 1.155, 1e-9); near(factor(o8, '2027-01-01'), 1.155, 1e-9);
+  assert.deepEqual(checks(rec('2026-12-31', 99000), o8).warn, []); assert.deepEqual(checks(rec('2027-01-01', 105000), o8).warn, []); assert.deepEqual(checks(rec('2027-01-01', 99000), o8).warn, ['VAT 9,43%, phải là 10%']);
+  assert.equal(checks({ data: rec('', 99000).data }, o8, { d: '2027-01-01' }).warn.length, 1);
+  const T = new Data({ outlets: [o8], targets: [{ o: 'A', ym: '2026-12', data: { net: 31e6 } }, { o: 'A', ym: '2027-01', data: { net: 31e6 } }] }), ds = ['2026-12-31', '2027-01-01'];
+  near(T.sumTargetNet(['A'], ds), T.target('A', ds[0]) / (1.05 * 1.0948) + T.target('A', ds[1]) / 1.155); near(T.sumTargetNet(['A'], Array.from({ length: 31 }, (_, i) => '2027-01-' + String(i + 1).padStart(2, '0'))), 31e6); }
+// Ca cuối kết thúc 05:00 thì nhận cả hoá đơn 5–6 giờ sáng; kết thúc 03:00 thì không
+{ const at = to => computeDay({ g: { beer: 1000 }, pos: 1100, h_8: 100, h_5: 600, h_3: 400 }, { ...incl, shifts: [{ id: 'a', name: 'A', from: 300, to: 900 }, { id: 'b', name: 'B', from: 1260, to }] }).ca;
+  assert.equal(at(1740).b.dt, 1000); assert.equal(at(1740).a.dt, 100); assert.ok(!at(1740)._); assert.equal(at(1620)._.dt, 1000); assert.equal(shiftAt({ shifts: [{ id: 'a', from: 300, to: 900 }, { id: 'b', from: 1260, to: 1740 }] }, 300).id, 'a'); }
 
 const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
 let t = monthTargets(incl, { net: 1e9, wd: 4e8, we: 6e8 }, '2027-02'); near(sum(t), 1e9 * factor(incl)); near(['01', '02', '03', '04'].reduce((s, d) => s + t['2027-02-' + d], 0) * 4, 4e8 * factor(incl));
@@ -28,7 +39,6 @@ const D2 = new Data({ outlets: [incl], daily: [day('2026-12-01', 1050000, 1)], h
 assert.equal(m.base.net, 31e6); near(m.act.net, 1e6); // ước tính cả tháng và thực đạt tách riêng
 assert.equal(D2.agg(['A'], ['2026-12-01', '2026-12-02']).nEst, 0); // tháng có số thật thì không cộng thêm ước tính
 // Ca làm việc
-import { shiftAt } from '../js/calc.js';
 import { build, merge, toMin } from '../js/importer.js';
 const CA = [{ id: 'd1', name: 'Ca ngày', from: 300, to: 1020 }, { id: 'd2', name: 'Ca tối', from: 1020, to: 1320 }, { id: 'd3', name: 'Ca khuya', from: 1320, to: 1740 }], oc = { ...incl, id: 'KALA', name: 'KALÀ', shifts: CA };
 assert.deepEqual([299, 0, 300, 1019, 1020, 1320].map(m => shiftAt(oc, m).id), ['d3', 'd3', 'd1', 'd1', 'd2', 'd3']);

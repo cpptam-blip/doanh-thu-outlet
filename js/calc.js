@@ -23,6 +23,11 @@ export const OPS = [
   { id: 'event', name: 'Loại sự kiện', opts: ['Không', 'Event', 'Party', 'Show đặc biệt'], neutral: 1 }
 ];
 export const LIMITS = { pay: 1000, pos: 10, vatMin: 0.08, vatMax: 0.1, kbMin: 1, kbMax: 6, ta: 0.5, disc: 0.02 };
+// ===== VAT: hết năm 2026 theo từng outlet, từ 01/01/2027 là 10% cho mọi mặt hàng. d là ngày hoặc tháng =====
+export const VAT27 = { from: '2027-01', rate: 0.1 };
+export const vat10 = d => !!d && d.slice(0, 7) >= VAT27.from;
+export const vatRate = (out, d) => (vat10(d) ? VAT27.rate : n(out.vat_eff));
+export const limitsOf = (out, d) => ({ ...LIMITS, ...(out.limits || {}), ...(vat10(d) ? { vatMin: VAT27.rate, vatMax: VAT27.rate } : {}) });
 // ===== Ca làm việc: phút trong ngày kinh doanh, từ 05:00 hôm nay (300) đến 05:00 hôm sau (1740) =====
 export const DAY0 = 300, DAY1 = 1740;
 export const hm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
@@ -31,7 +36,8 @@ export const OUT = { id: '_', name: 'Ngoài ca', c: -1 }; // doanh thu theo gi�
 export const CKDAY = 7; // ngày CukCuk chạy từ 7 giờ đến trước 7 giờ sáng hôm sau
 export const hourAt = h => (h < CKDAY ? h + 24 : h) * 60;
 export const shiftsOf = (out, old) => (out.shifts || []).filter(s => !s.off || old?.(s)).sort((a, b) => a.from - b.from || a.to - b.to);
-export const shiftAt = (out, min) => { const m = min < DAY0 ? min + 1440 : min; return shiftsOf(out).find(s => m >= s.from && m < s.to); };
+export const shiftAt = (out, min) => { const m = min < DAY0 ? min + 1440 : min; return shiftsOf(out).find(s => m >= s.from && m < endOf(s)); };
+export const endOf = s => (s.to >= DAY1 ? CKDAY * 60 + 1440 : s.to); // ca kết thúc 05:00 nhận luôn hoá đơn 5–7 giờ sáng của ngày CukCuk
 export const isCa = k => /^[ch][pb]?_/.test(k); // c_ DT++, cp_ Pax, cb_ Bill của từng ca; h_, hp_, hb_ kèm 0…23: cùng ba số đó theo từng giờ
 export const hasHours = (d, p = 'h_') => Object.keys(d).some(k => k.startsWith(p));
 // Chia số theo giờ vào các ca; phần không thuộc ca nào nằm ở '_'. Tổng luôn bằng số gốc
@@ -39,7 +45,7 @@ function byShift(data, p, out) {
   const r = {}, L = shiftsOf(out); let sum = 0;
   for (let h = 0; h < 24; h++) {
     let left = n(data[p + h]), rem = 60; if (!left) continue; sum += left; const a = hourAt(h);
-    for (const s of L) { const k = Math.min(rem, Math.min(s.to, a + 60) - Math.max(s.from, a)); if (k <= 0) continue; const v = Math.round(left * k / rem); r[s.id] = (r[s.id] || 0) + v; left -= v; rem -= k; }
+    for (const s of L) { const k = Math.min(rem, Math.min(endOf(s), a + 60) - Math.max(s.from, a)); if (k <= 0) continue; const v = Math.round(left * k / rem); r[s.id] = (r[s.id] || 0) + v; left -= v; rem -= k; }
     if (left) r._ = (r._ || 0) + left;
   }
   return { r, sum };
@@ -113,7 +119,7 @@ const div = (a, b) => (b > 0 ? a / b : null);
 export const inKey = (a, key) => a && (key === 'net' ? { ...a, ...a.nv } : { ...a, ta: a.taDt });
 
 export function checks(rec, out, ctx = {}) {
-  const L = { ...LIMITS, ...(out.limits || {}) }, x = computeDay(rec.data, out), d = rec.data, err = [], warn = [];
+  const day = ctx.d || rec.d, L = limitsOf(out, day), x = computeDay(rec.data, out), d = rec.data, err = [], warn = [];
   if (!(x.gross > 0)) return { err, warn, empty: true };
   if (!x.pax) err.push('Thiếu Pax');
   if (!x.bill) err.push('Thiếu Bill');
@@ -123,7 +129,7 @@ export function checks(rec, out, ctx = {}) {
   if (x.caDt > 0 && Math.abs(x.caDt - x.dt) > L.pay) warn.push('Tổng các ca lệch DT++ ' + sgn(x.caDt - x.dt));
   if (x.caPax > 0 && x.caPax !== x.pax) warn.push('Pax các ca lệch tổng Pax');
   if (x.caBill > 0 && x.caBill !== x.bill) warn.push('Bill các ca lệch tổng Bill');
-  const vr = div(x.vat, x.net + x.svc); if (vr !== null && (vr < L.vatMin - 5e-5 || vr > L.vatMax + 5e-5)) warn.push('VAT ' + (vr * 100).toFixed(1).replace('.', ',') + '% ngoài ngưỡng');
+  const vr = div(x.vat, x.net + x.svc); if (vr !== null && (vr < L.vatMin - 5e-5 || vr > L.vatMax + 5e-5)) warn.push('VAT ' + (vr * 100).toFixed(vat10(day) ? 2 : 1).replace('.', ',') + (vat10(day) ? '%, phải là 10%' : '% ngoài ngưỡng'));
   const kb = div(x.pax, x.bill); if (kb !== null && x.pax && (kb < L.kbMin || kb > L.kbMax)) warn.push('Khách/Bill ngoài ngưỡng');
   if (x.pax > n(out.capacity)) warn.push('Pax vượt sức chứa');
   if (ctx.taAvg > 0 && x.pax && Math.abs(x.net / x.pax / ctx.taAvg - 1) > L.ta) warn.push('TA lệch bình quân cùng thứ');
@@ -134,7 +140,7 @@ export function checks(rec, out, ctx = {}) {
 const sgn = v => (v > 0 ? '+' : '−') + Math.abs(Math.round(v)).toLocaleString('vi-VN') + ' ₫';
 
 // ===== Mục tiêu =====
-export const factor = out => (1 + n(out.svc_rate)) * (1 + n(out.vat_eff)); // DT thuần → DT++
+export const factor = (out, d) => (1 + n(out.svc_rate)) * (1 + vatRate(out, d)); // DT thuần → DT++
 // Phân bổ một tổng tháng ra từng ngày. wd/we: phần Thứ 2–5 và Thứ 6–CN nếu kế hoạch có tách
 export function spread(ym, total, coef, wd, we) {
   const k = daysIn(ym), days = Array.from({ length: k }, (_, i) => ym + '-' + String(i + 1).padStart(2, '0')), c = days.map(d => n(coef?.[dow(d)]) || 1);
@@ -145,7 +151,7 @@ export function spread(ym, total, coef, wd, we) {
 }
 export function monthTargets(out, t, ym) { // → {ngày: DT++ mục tiêu}
   if (!t) return null;
-  const f = factor(out), total = n(t.dt) > 0 ? t.dt : n(t.net) * f; if (!(total > 0)) return null;
+  const f = factor(out, ym), total = n(t.dt) > 0 ? t.dt : n(t.net) * f; if (!(total > 0)) return null;
   const s = total / (n(t.dt) > 0 ? t.dt : t.net * f), o = spread(ym, total, out.coef, n(t.wd) * f * s, n(t.we) * f * s);
   const ov = Object.entries(t.ov || {}).filter(([d, v]) => o[d] !== undefined && n(v) > 0);
   if (ov.length) {
@@ -186,13 +192,13 @@ export class Data {
       }
       this._e.set(k, v);
     }
-    const v = this._e.get(k); return v ? { net: v.net[d], dt: v.net[d] * factor(this.out[o]), pax: v.pax[d], est: true } : null;
+    const v = this._e.get(k); return v ? { net: v.net[d], dt: v.net[d] * factor(this.out[o], d), pax: v.pax[d], est: true } : null;
   }
   last(os = this.ids, max = '9999') { let m = null; for (const [k, r] of this.day) { const [o, d] = k.split('|'); if (os.includes(o) && d <= max && this.counted(r) && (!m || d > m)) m = d; } return m; }
   // 12 tháng của một năm: cả tháng (ước tính, hoặc mục tiêu nếu không có ước tính) và thực đạt, không cộng lẫn
   months(o, y) {
     return Array.from({ length: 12 }, (_, i) => {
-      const ym = `${y}-${String(i + 1).padStart(2, '0')}`, f = factor(this.out[o]), h = this.hist.get(o + '|' + ym), t = this.tg.get(o + '|' + ym) || {};
+      const ym = `${y}-${String(i + 1).padStart(2, '0')}`, f = factor(this.out[o], ym), h = this.hist.get(o + '|' + ym), t = this.tg.get(o + '|' + ym) || {};
       const base = h ? { net: h.net, dt: h.net * f, pax: n(h.pax) || null } : n(t.dt) > 0 || n(t.net) > 0 ? { net: n(t.dt) > 0 ? t.dt / f : t.net, dt: n(t.dt) > 0 ? t.dt : t.net * f, pax: n(t.pax) || null } : null;
       const a = this.agg([o], range(ym + '-01', ym + '-' + daysIn(ym)), { est: false });
       return { ym, est: !!h, base, act: a.n ? { net: a.net, dt: a.dt, pax: a.pax, last: this.last([o], ym + '-31') } : null };
@@ -225,8 +231,8 @@ export class Data {
   // Các dòng theo ca của một outlet: ca đang dùng và ca cũ có số trong kỳ
   shiftRows(o, a) { return shiftsOf(this.out[o], s => a.ca[o + '|' + s.id]).map(s => { const c = a.ca[o + '|' + s.id] || { dt: 0, pax: 0, bill: 0, n: 0 }; return { ...c, o, s, perPax: div(c.pDt, c.pax), perBill: div(c.bDt, c.bill) }; }).concat(a.ca[o + '|_'] ? [{ ...a.ca[o + '|_'], o, s: OUT, perPax: div(a.ca[o + '|_'].pDt, a.ca[o + '|_'].pax), perBill: div(a.ca[o + '|_'].bDt, a.ca[o + '|_'].bill) }] : []); }
   sumTarget(os, dates, only) { let s = 0, any = false; for (const d of dates) for (const o of os) { if (only && !only(o, d)) continue; const t = this.target(o, d); if (t !== null) { s += t; any = true; } } return any ? s : null; }
-  netRatio(o) { return 1 / factor(this.out[o]); }
-  sumTargetNet(os, dates, only) { let s = 0, any = false; for (const o of os) { const t = this.sumTarget([o], dates, only); if (t !== null) { s += t * this.netRatio(o); any = true; } } return any ? s : null; }
+  netRatio(o, d) { return 1 / factor(this.out[o], d); }
+  sumTargetNet(os, dates, only) { let s = 0, any = false; for (const o of os) for (const d of dates) { if (only && !only(o, d)) continue; const t = this.target(o, d); if (t !== null) { s += t * this.netRatio(o, d); any = true; } } return any ? s : null; }
   // So kỳ: chỉ những ngày mà cả hai kỳ đều có số
   compare(os, dates, kind, map) {
     const pair = (o, d) => { const p = map(kind, d); return !!(this.calc(o, d) || this.est(o, d)) && !!(this.calc(o, p) || this.est(o, p)); };
@@ -240,7 +246,7 @@ export class Data {
   // Dự báo cuối kỳ cho một outlet
   forecast(o, kind, from, to, asof, key = 'dt') {
     const done = range(from, asof < to ? asof : to), acc = this.agg([o], done)[key]; if (asof >= to) return acc;
-    const val = x => x[key], ratio = key === 'net' ? this.netRatio(o) : 1; let s = acc;
+    const val = x => x[key], ratio = key === 'net' ? this.netRatio(o, to) : 1; let s = acc;
     if (kind === 'month') {
       const real = done.map(d => this.calc(o, d)).filter(Boolean); if (!real.length) return null; const mean = real.reduce((a, x) => a + val(x), 0) / real.length;
       for (const d of range(addDays(asof, 1), to)) s += this.avgDow(o, d, done, val) ?? mean; return s;
