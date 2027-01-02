@@ -11,7 +11,7 @@
 ## Cấu trúc
 - `js/calc.js`: toàn bộ công thức
 - `js/importer.js`: đọc file CukCuk, Excel, Revenue Report
-- `js/cukcuk.js`: ba báo cáo xuất từ CukCuk (bảng kê hoá đơn, doanh thu theo mặt hàng, theo thời gian)
+- `js/cukcuk.js`: báo cáo xuất từ CukCuk (bảng kê hoá đơn, chi tiết doanh thu theo hoá đơn và mặt hàng; vẫn đọc được doanh thu theo mặt hàng, theo thời gian)
 - `js/views/`: các màn hình
 - `supabase/migrations/`: bảng, phân quyền, hàm lưu số
 - `supabase/functions/rev-notify/`: nhắc chốt số và thông báo target; `sw.js`, `js/notify.js` nhận và hiện thông báo

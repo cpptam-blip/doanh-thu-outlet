@@ -29,7 +29,7 @@ function goods(d, x, L) {
   if (more && twice.length === 1) return { lv: 2, t: head, fix: `Bằng đúng một nửa nhóm ${twice[0].name}. Nhóm này có thể bị cộng 2 lần.`, to: 'form' };
   if (more && same.length === 1) return { lv: 2, t: head, fix: `Bằng đúng nhóm ${same[0].name}. Số này có thể đã nằm trong một nhóm khác.`, to: 'form' };
   const ok = v => v >= L.vatMin - 5e-5 && v <= L.vatMax + 5e-5, bill = x.vat / (d.pos - x.vat), item = x.vat / (x.calc - x.vat), side = x.vat > 0 && ok(bill) && !ok(item) ? 'VAT khớp với hoá đơn, nên số sai nằm ở phần món. ' : x.vat > 0 && !ok(bill) && ok(item) ? 'VAT khớp với phần món, nên số sai nằm ở DT++ POS. ' : '';
-  return { lv: 2, t: head, fix: side + 'Thả bảng kê hoá đơn và file theo món vào ô ở trên để tìm ra hoá đơn bị lệch.', to: 'io' };
+  return { lv: 2, t: head, fix: side + 'Thả bảng kê hoá đơn và file chi tiết vào ô ở trên để tìm ra hoá đơn bị lệch.', to: 'io' };
 }
 function pays(d, x, L, a) {
   if (!x.pay) return { lv: 2, sure: true, t: 'Chưa có thanh toán', fix: 'Import bảng kê hoá đơn, hoặc nhập Thẻ, Chuyển khoản, Tiền mặt.', to: 'form' };
@@ -56,9 +56,9 @@ function acct(d, R) {
 
 // Tất cả lỗi của một ngày; [] là không có gì phải sửa, null là ngày chưa cần có số
 export function day(D, o, d) {
-  const r = D.rec(o, d), out = D.out[o]; if (!r) return [{ lv: 2, sure: true, t: 'Chưa nhập số', fix: 'Import bảng kê hoá đơn và file theo món của ngày này.', to: 'io', miss: 1 }];
+  const r = D.rec(o, d), out = D.out[o]; if (!r) return [{ lv: 2, sure: true, t: 'Chưa nhập số', fix: 'Import bảng kê hoá đơn và file chi tiết của ngày này.', to: 'io', miss: 1 }];
   const x = computeDay(r.data, out), L = limitsOf(out, d), F = [], add = f => { if (f) F.push(f); };
-  if (!(x.gross > 0)) return [{ lv: 2, sure: true, t: n(r.data.pos) ? 'Chưa có doanh thu nhóm hàng' : 'Mới tạo, chưa có số', fix: 'Import file Doanh thu theo mặt hàng của ngày này.', to: 'io' }];
+  if (!(x.gross > 0)) return [{ lv: 2, sure: true, t: n(r.data.pos) ? 'Chưa có doanh thu nhóm hàng' : 'Mới tạo, chưa có số', fix: 'Import file Chi tiết doanh thu theo hoá đơn và mặt hàng của ngày này.', to: 'io' }];
   if (r.status === 'draft') add({ lv: 2, sure: true, t: 'Đang ở trạng thái Nháp', fix: 'Mở ngày này, kiểm tra và bấm lưu để số được tính vào báo cáo.', to: 'form' });
   const k = checks(r, out, { taAvg: D.taAvg(o, d) }), has = s => k.warn.some(w => w.startsWith(s));
   for (const z of D.day.values()) if (z !== r && z.o === o && z.d < d && z.data.pos > 0 && z.data.pos === r.data.pos && gross(z.data.g) === x.gross) add({ lv: 2, t: `Số giống hệt ngày ${dmy(z.d)}`, fix: 'Có thể import nhầm file của ngày khác. Xuất lại file đúng ngày và import lại.', to: 'io' });
@@ -101,18 +101,27 @@ export function explain(list, need, tol = 5) {
 export function files(r, saved, out) {
   const F = [], b = r.bills, add = f => F.push(f), list = b?.list || [], live = list.filter(x => !x.void);
   const src = r.items ? r.data : saved, items = src && gross(src.g) > 0 ? gross(src.g) - n(src.disc) - (r.items ? 0 : n(src.foc)) : null, from = r.items ? 'File theo món' : 'Phần món trong app', bn = b ? b.net : r.hours ? r.hours.net : null;
-  if (b && items !== null && abs(items - bn) > 10) {
+  const dt = b && r.items?.detail ? r.items.list : null;
+  if (dt) {
+    const A = new Map(live.map(x => [x.no, x])), B = new Map(dt.map(x => [x.no, x])), V = new Set(list.filter(x => x.void).map(x => x.no)), again = 'Xuất lại cả hai file cùng một lúc rồi thả vào lại.', tot = L => vnd(L.reduce((s, x) => s + x.v, 0));
+    const lack = live.filter(x => !B.has(x.no)), gone = dt.filter(x => !A.has(x.no) && V.has(x.no)), more = dt.filter(x => !A.has(x.no) && !V.has(x.no)), diff = live.filter(x => B.has(x.no) && abs(B.get(x.no).v - x.v) >= 1);
+    if (lack.length) add({ lv: 2, sure: true, t: `File chi tiết thiếu ${lack.length} hoá đơn, tổng ${tot(lack)}`, fix: again, bills: lack });
+    if (more.length) add({ lv: 2, sure: true, t: `Bảng kê thiếu ${more.length} hoá đơn, tổng ${tot(more)}`, fix: again, bills: more });
+    if (gone.length) add({ lv: 2, sure: true, t: `${gone.length} hoá đơn đã huỷ vẫn còn trong file chi tiết, tổng ${tot(gone)}`, fix: 'Có thể hoá đơn mới huỷ giữa hai lần xuất file. ' + again, bills: gone });
+    if (diff.length) add({ lv: 2, sure: true, t: `${diff.length} hoá đơn có số tiền khác nhau giữa hai file`, fix: 'Có thể hoá đơn được sửa giữa hai lần xuất file. ' + again, bills: diff });
+    if (!F.length && items !== null && abs(items - bn) > 1000) add({ lv: 2, t: `Phần món lệch ${vnd(abs(bn - items))} so với bảng kê`, fix: 'Hai file có cùng hoá đơn. Kiểm tra nhóm món chưa ghép hoặc đang chọn "Không tính doanh thu".' });
+  } else if (b && items !== null && abs(items - bn) > 10) {
     const gap = Math.round(bn - items), t = `${from} ${gap > 0 ? 'thiếu' : 'thừa'} ${vnd(abs(gap))} so với bảng kê`;
     if (gap > 0) {
-      const e = explain(list, gap), again = 'Xuất lại file Doanh thu theo mặt hàng';
-      if (e?.how === 'late') { const mid = end(e.bills[0]) >= 1440; add({ lv: 2, sure: e.sure, t, fix: `Bằng đúng ${e.bills.length} hoá đơn thanh toán từ ${clock(e.bills[0])}. ` + (mid ? `File theo món của CukCuk đang dừng ở 0h. Kiểm tra mục "Doanh thu trong ngày được tính từ" trong Thiết lập chung của CukCuk, tải lại trang CukCuk rồi xuất lại file và import.` : `${again} khi đã hết ngày rồi import lại.`), bills: e.bills }); }
+      const e = explain(list, gap), again = 'Xuất file Chi tiết doanh thu theo hoá đơn và mặt hàng';
+      if (e?.how === 'late') { const mid = end(e.bills[0]) >= 1440; add({ lv: 2, sure: e.sure, t, fix: `Bằng đúng ${e.bills.length} hoá đơn thanh toán từ ${clock(e.bills[0])}. ` + (mid ? `File theo món của CukCuk đang dừng ở 0h. ${again} của ngày này để thay file theo món rồi import.` : `${again} khi đã hết ngày rồi import lại.`), bills: e.bills }); }
       else if (e?.how === 'early') add({ lv: 2, t, fix: `Bằng đúng ${e.bills.length} hoá đơn đầu ngày. ${again} cho cả ngày rồi import lại.`, bills: e.bills });
-      else if (e?.how === 'one') add({ lv: 2, t, fix: e.bills.length === 1 ? `Bằng đúng một hoá đơn. Mở hoá đơn này trên CukCuk, rồi ${again.toLowerCase()}.` : `Bằng đúng một trong ${e.bills.length} hoá đơn dưới đây. ${again} rồi thả vào lại.`, bills: e.bills });
+      else if (e?.how === 'one') add({ lv: 2, t, fix: e.bills.length === 1 ? `Bằng đúng một hoá đơn. Mở hoá đơn này trên CukCuk, rồi x${again.slice(1)}.` : `Bằng đúng một trong ${e.bills.length} hoá đơn dưới đây. ${again} rồi thả vào lại.`, bills: e.bills });
       else if (e) add({ lv: 2, t, fix: `Vừa đúng tổng ${e.bills.length} hoá đơn dưới đây. Mở từng hoá đơn trên CukCuk để kiểm tra.`, bills: e.bills });
       else add({ lv: 2, t, fix: `Không có hoá đơn nào khớp đúng số này. Xuất lại cả hai file cùng một lúc rồi thả vào lại.` });
     } else {
       const v = list.filter(x => x.void && (abs(net(x) + gap) <= 5 || abs(x.v + gap) <= 5));
-      add(v.length ? { lv: 2, t, fix: 'Bằng đúng hoá đơn đã huỷ dưới đây. File theo món có thể còn tính món của hoá đơn này.', bills: v } : { lv: 2, t, fix: r.items ? 'Bảng kê có thể xuất trước khi hết khách. Xuất lại cả hai file cùng một lúc rồi thả vào lại.' : 'Thả thêm file theo món của ngày này để so.' });
+      add(v.length ? { lv: 2, t, fix: 'Bằng đúng hoá đơn đã huỷ dưới đây. File theo món có thể còn tính món của hoá đơn này.', bills: v } : { lv: 2, t, fix: r.items ? 'Bảng kê có thể xuất trước khi hết khách. Xuất lại cả hai file cùng một lúc rồi thả vào lại.' : 'Thả thêm file chi tiết của ngày này để so.' });
     }
   }
   const odd = live.filter(x => abs(x.paid - x.v) >= 1), owe = odd.filter(x => x.paid < x.v), over = odd.filter(x => x.paid > x.v), sum = (L, f) => L.reduce((s, x) => s + f(x), 0);
