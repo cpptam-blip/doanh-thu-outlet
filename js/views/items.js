@@ -1,4 +1,4 @@
-// Món bán của một kỳ trong Tổng quan: Top 10 món và Doanh thu theo nhóm món
+// Món bán của một kỳ: Top 10 món, Doanh thu theo nhóm món (Tổng quan) và danh sách món mở từ bảng Nhóm hàng (Phân tích)
 import { GROUPS, WINES, range } from '../calc.js';
 import { fieldOf } from '../cukcuk.js';
 import { esc, num, pct } from '../fmt.js';
@@ -26,14 +26,31 @@ export async function fillTop(box, S, os, a, z) {
   };
   draw();
 }
+const inGroup = (L, g) => L.filter(i => i.f === g && (i.amt || i.qty)).sort((p, q) => q.amt - p.amt);
+const wines = (A, g) => { const w = g === 'wine' ? WINES.filter(x => A.g[x.id] > 0) : []; return w.length ? `<p class="muted">${w.map(x => `${x.name} ${num(A.g[x.id])}`).join(' · ')}</p>` : ''; };
+const list = (S, xs, many) => `<div class="scroll"><table><thead><tr>${many ? '<th class="l">Outlet</th>' : ''}<th class="l">Tên món</th><th class="l">ĐVT</th><th>SL</th><th>${S.q.m === 'net' ? 'DT thuần' : 'Doanh thu'}</th></tr></thead><tbody>${xs.map(i => `<tr>${many ? `<td class="l">${esc(i.o)}</td>` : ''}<td class="l wrap">${esc(shortName(i.name))}</td><td class="l">${esc(i.unit)}</td><td>${num(i.qty)}</td><td>${num(i.amt)}</td></tr>`).join('')}</tbody></table></div>`;
 // Tổng nhóm lấy từ số liệu ngày (đủ mọi ngày); mở từng nhóm để xem các món
 export async function fillGroups(box, S, os, a, z, A) {
   const T = A.gross, many = os.length > 1, gs = GROUPS.map(g => ({ ...g, v: A.g[g.id] || 0 })).filter(g => g.v > 0).sort((p, q) => q.v - p.v); if (!gs.length) { box.innerHTML = '<p class="empty">Chưa có số liệu</p>'; return; }
   const draw = (L, note = '') => {
     box.innerHTML = `${note ? `<div class="tools topt">${note}</div>` : ''}<div class="grp">${gs.map(g => {
-      const xs = L.filter(i => i.f === g.id && (i.amt || i.qty)).sort((p, q) => q.amt - p.amt), w = g.id === 'wine' ? WINES.filter(x => A.g[x.id] > 0) : [], line = `<span>${esc(g.name).replace('/', '/<wbr>')}</span><span>${xs.length ? xs.length + ' món' : ''}</span><b>${num(g.v)}</b><span>${pct(g.v / T)}</span><u style="width:${g.v / gs[0].v * 100}%"></u>`;
-      return xs.length ? `<details><summary>${line}</summary>${w.length ? `<p class="muted">${w.map(x => `${x.name} ${num(A.g[x.id])}`).join(' · ')}</p>` : ''}<div class="scroll"><table><thead><tr>${many ? '<th class="l">Outlet</th>' : ''}<th class="l">Tên món</th><th class="l">ĐVT</th><th>SL</th><th>${S.q.m === 'net' ? 'DT thuần' : 'Doanh thu'}</th></tr></thead><tbody>${xs.map(i => `<tr>${many ? `<td class="l">${esc(i.o)}</td>` : ''}<td class="l wrap">${esc(shortName(i.name))}</td><td class="l">${esc(i.unit)}</td><td>${num(i.qty)}</td><td>${num(i.amt)}</td></tr>`).join('')}</tbody></table></div></details>` : `<div class="g0">${line}</div>`;
+      const xs = inGroup(L, g.id), line = `<span>${esc(g.name).replace('/', '/<wbr>')}</span><span>${xs.length ? xs.length + ' món' : ''}</span><b>${num(g.v)}</b><span>${pct(g.v / T)}</span><u style="width:${g.v / gs[0].v * 100}%"></u>`;
+      return xs.length ? `<details><summary>${line}</summary>${wines(A, g.id)}${list(S, xs, many)}</details>` : `<div class="g0">${line}</div>`;
     }).join('')}</div>`;
   };
   draw([]); const R = await load(S, os, a, z); if (box.isConnected) draw(rowsOf(S, R, os, a, z), cover(S, os, a, z, R));
+}
+// Bảng có các dòng nhóm hàng (ô tên mang data-grp): bấm vào dòng thì hiện các món của nhóm ngay bên dưới
+export async function openRows(box, S, os, a, z, A) {
+  const names = $$('[data-grp]', box); if (!names.length) return; const note = $('[data-cover]', box); let R;
+  try { R = await load(S, os, a, z); } catch (e) { if (box.isConnected && note) note.innerHTML = chip('Chưa tải được chi tiết món', 'warn'); return; } if (!box.isConnected) return;
+  const L = rowsOf(S, R, os, a, z); if (note) note.innerHTML = cover(S, os, a, z, R);
+  for (const e of names) {
+    const xs = inGroup(L, e.dataset.grp), tr = e.closest('tr'); if (!xs.length) continue;
+    e.innerHTML = `<button type="button" class="gb" aria-expanded="false">${e.innerHTML}<small>${xs.length} món</small></button>`; const b = $('button', e); tr.classList.add('go');
+    tr.onclick = () => {
+      const on = b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', on); tr.classList.toggle('on', on); if (!on) return tr.nextElementSibling.remove();
+      const d = document.createElement('tr'); d.className = 'gd'; /* bảng ngoài cuộn ngang trên điện thoại thì danh sách món vẫn vừa màn hình */ d.style.setProperty('--gw', tr.closest('.scroll').clientWidth + 'px'); d.innerHTML = `<td colspan="${tr.cells.length}"><div>${wines(A, e.dataset.grp)}${list(S, xs, os.length > 1)}</div></td>`; tr.after(d);
+    };
+  }
 }

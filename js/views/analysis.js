@@ -3,12 +3,14 @@ import { inKey, range, prevDate, lastYear, dow, addDays, TYPES, GROUPS, OPS, tod
 import { esc, short, vnd, num, pct, dec, dm, dmy, DOW } from '../fmt.js';
 import { card, chart, table, legend, chip } from '../ui.js';
 import { columns, stack } from '../charts.js';
+import { openRows } from './items.js';
 const TABS = { rev: 'Doanh thu', shift: 'Theo ca', mix: 'Sản phẩm', cond: 'Thời tiết & sự kiện', fin: 'Giảm giá & thanh toán', ops: 'Vận hành' };
 const UN = key => key === 'net' ? 'DT thuần' : 'DT++';
 const none = '<p class="empty">Chưa có số liệu</p>';
 export default function (el, S) {
   const tabs = Object.entries(TABS).filter(([k]) => (k !== 'cond' && k !== 'ops') || S.sel().every(o => S.can('view_ops', o))), tab = tabs.some(t => t[0] === S.q.tab) ? S.q.tab : 'rev', c = ctx(S);
   el.innerHTML = `<nav class="tabs" aria-label="Phân tích">${tabs.map(([k, v]) => `<a href="${S.link('analysis', { tab: k })}" ${k === tab ? 'aria-current="page"' : ''}>${v}</a>`).join('')}</nav><div class="grid">${({ rev, shift, mix, cond, fin, ops })[tab](S, c)}</div>`;
+  if (tab === 'mix') openRows(el, S, c.os, c.P.from, c.P.to, inKey(c.A, c.key));
 }
 const sg = v => v == null ? '–' : `<span class="${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '+' : ''}${short(v)}</span>`, sp = v => v == null || !isFinite(v) ? '–' : `<span class="${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '+' : ''}${pct(v)}</span>`;
 function rev(S, c) {
@@ -41,7 +43,7 @@ function mix(S, c) {
   let h = `<div>${card('Cơ cấu theo thời gian', chart(w => stack(bs.map(b => ({ label: b.label, v: b.a.t, tip: b.a.gross ? b.name + '\n' + ks.map(k => `${k.name}|${pct((b.a.t[k.id] || 0) / b.a.gross)}`).join('\n') : '' })), ks, { w, label: 'Cơ cấu doanh thu' })), { legend: legend(ks), table: table(['Kỳ', ...ks.map(k => k.name)], bs.filter(b => b.a.gross).map(b => [b.name, ...ks.map(k => pct((b.a.t[k.id] || 0) / b.a.gross))])) })}</div>`;
   const p = c.prev && c.prev.base.n ? { cur: V(c.prev.cur), base: V(c.prev.base) } : null, rows = GROUPS.map(g => { const v = A.g[g.id] || 0, a = p?.cur.g[g.id] || 0, b = p?.base.g[g.id] || 0; return { g, v, d: p ? a - b : null, r: b ? a / b - 1 : null, ps: v / A.gross }; }).filter(r => r.v || r.d).sort((a, b) => b.v - a.v);
   const hasPlan = c.dates.some(d => os.some(o => D.calc(o, d) && D.tg.get(o + '|' + d.slice(0, 7))?.g)), cut = r => p ? r : r.slice(0, 4);
-  h += `<div class="${hasPlan ? 's7' : ''}">${card('Nhóm hàng', table(cut(['Nhóm', key === 'net' ? 'DT thuần' : 'Doanh thu', 'Tỷ trọng', key === 'net' ? 'DT thuần/khách' : 'Doanh thu/khách', `Tăng giảm ${PREV[c.kind]}`, '%']), rows.map(r => cut([r.g.name, num(r.v), pct(r.ps), num(A.pax ? r.v / A.pax : null), sg(r.d), sp(r.r)])), { foot: cut([key === 'net' ? Math.abs(A.gap) >= 1000 ? 'DT thuần theo món' : 'Tổng DT thuần' : 'DT+', num(A.gross), '100%', num(A.pax ? A.gross / A.pax : null), p ? sg(p.cur.gross - p.base.gross) : '–', p ? sp(p.cur.gross / p.base.gross - 1) : '–']) }))}</div>`; if (!hasPlan) return h;
+  h += `<div class="${hasPlan ? 's7' : ''}">${card('Nhóm hàng', table(cut(['Nhóm', key === 'net' ? 'DT thuần' : 'Doanh thu', 'Tỷ trọng', key === 'net' ? 'DT thuần/khách' : 'Doanh thu/khách', `Tăng giảm ${PREV[c.kind]}`, '%']), rows.map(r => cut([`<span data-grp="${r.g.id}">${esc(r.g.name)}</span>`, num(r.v), pct(r.ps), num(A.pax ? r.v / A.pax : null), sg(r.d), sp(r.r)])), { foot: cut([key === 'net' ? Math.abs(A.gap) >= 1000 ? 'DT thuần theo món' : 'Tổng DT thuần' : 'DT+', num(A.gross), '100%', num(A.pax ? A.gross / A.pax : null), p ? sg(p.cur.gross - p.base.gross) : '–', p ? sp(p.cur.gross / p.base.gross - 1) : '–']) }), { tools: '<span data-cover></span>' })}</div>`; if (!hasPlan) return h;
   // So với cơ cấu kế hoạch
   const plan = {}; let net = 0; const yms = [...new Set(c.dates.filter(d => os.some(o => D.calc(o, d))).map(d => d.slice(0, 7)))]; for (const o of os) for (const y of yms) { const t = D.tg.get(o + '|' + y); if (t?.g) { net += t.net; for (const k in t.g) plan[k] = (plan[k] || 0) + t.g[k]; } }
   const act = { food: A.t.food, drink: A.t.bev + A.t.combo, cct: A.t.cct, souvenir: A.t.souvenir, other: A.t.other }, nm = { drink: 'Đồ uống', food: 'Food', cct: 'Combo Cocktail', souvenir: 'Souvenir', other: 'Khác' };
