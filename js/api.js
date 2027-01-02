@@ -36,6 +36,7 @@ export const saveDays = async (rows, file = null) => ok(await sb.rpc('rev_save_d
 // Chi tiết món từng ngày, chỉ tải khi cần xem
 export const items = async (os, a, z = a) => { const r = []; for (let i = 0; ; i += 100) { const x = ok(await sb.from('rev_items').select('o,d,items').in('o', os).gte('d', a).lte('d', z).order('d').order('o').range(i, i + 99)); r.push(...x); if (x.length < 100) return r; } };
 export const itemSum = async (os, a, z) => ok(await sb.rpc('rev_item_sum', { p_os: os, p_a: a, p_z: z }));
+export const itemHours = async (os, a, z) => ok(await sb.rpc('rev_item_hours', { p_os: os, p_a: a, p_z: z }));
 export const saveItems = async rows => ok(await sb.rpc('rev_save_items', { p_rows: rows }));
 export const setStatus = async (o, days, st) => ok(await sb.rpc('rev_set_status', { p_o: o, p_days: days, p_status: st }));
 export const undoImport = async id => ok(await sb.rpc('rev_undo_import', { p_id: id }));

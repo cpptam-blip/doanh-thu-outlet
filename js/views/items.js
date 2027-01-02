@@ -12,7 +12,8 @@ const load = (S, os, a, z) => (S.itemCache ||= {})[[os, a, z].join('|')] ||= S.a
 // Outlet nào còn ngày chưa có file theo món thì ghi rõ
 const cover = (S, os, a, z, R) => { const L = os.map(o => [o, R.days[o] || 0, range(a, z).filter(d => S.D.calc(o, d)).length]).filter(x => x[1] < x[2]); return L.length ? `<div class="tools">${L.map(([o, n, t]) => chip(os.length > 1 ? `${o}: ${n}/${t} ngày` : `Chi tiết món: ${n}/${t} ngày`, 'warn')).join('')}</div>` : ''; };
 // Đang xem DT thuần thì doanh thu từng món quy theo tỷ lệ của nhóm món đó ở outlet đó
-const rowsOf = (S, R, os, a, z) => { const net = S.q.m === 'net', G = net && Object.fromEntries(os.map(o => [o, S.D.agg([o], range(a, z), { est: false })])), k = (o, f) => { const x = G[o]; return x.g[f] > 0 ? x.nv.g[f] / x.g[f] : x.gross ? x.nv.gross / x.gross : 0; }; const im = Object.fromEntries(S.raw.itemMap.map(m => [m.o + '|' + m.key, m.field])); return R.items.map(([o, code, name, unit, qty, amt, disc, group]) => ({ o, code, name, unit, qty, amt, disc, f: fieldOf(im, o, { code, name, unit, group }) })).filter(i => i.f !== '-').map(i => net ? { ...i, amt: i.amt * k(i.o, i.f) } : i); };
+export const grouped = (S, L, os, a, z) => { const net = S.q.m === 'net', G = net && Object.fromEntries(os.map(o => [o, S.D.agg([o], range(a, z), { est: false })])), k = (o, f) => { const x = G[o]; return x.g[f] > 0 ? x.nv.g[f] / x.g[f] : x.gross ? x.nv.gross / x.gross : 0; }, im = Object.fromEntries(S.raw.itemMap.map(m => [m.o + '|' + m.key, m.field])); return L.map(i => ({ ...i, f: fieldOf(im, i.o, i) })).filter(i => i.f !== '-').map(i => net ? { ...i, amt: i.amt * k(i.o, i.f) } : i); };
+const rowsOf = (S, R, os, a, z) => grouped(S, R.items.map(([o, code, name, unit, qty, amt, disc, group]) => ({ o, code, name, unit, qty, amt, disc, group })), os, a, z);
 
 export async function fillTop(box, S, os, a, z) {
   const R = await load(S, os, a, z); if (!box.isConnected) return;
