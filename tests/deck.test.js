@@ -1,5 +1,5 @@
 // Bộ slide báo cáo tháng với số liệu giả: mọi tình huống đều dựng được, không có số lỗi, tổng khớp
-import assert from 'node:assert'; import * as C from '../js/calc.js'; import { deck, holiday } from '../js/deck.js';
+import assert from 'node:assert'; import * as C from '../js/calc.js'; import { path } from '../js/pptx.js'; import { deck, holiday } from '../js/deck.js';
 let sd = 7; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647, ri = (a, b) => a + Math.floor(rnd() * (b - a + 1));
 const G = { beer: ['BEER', 'Chai', 100], cocktail: ['COCKTAIL', 'Ly', 250], mocktail: ['MOCKTAIL', 'Ly', 200], spirit: ['SPIRIT', 'Ly', 150], food: ['FOOD', 'Phần', 180], soft: ['SOFT DRINK', 'Lon', 60], cbeer: ['COMBO BEER', 'Combo', 1200] };
 function world(ym, last, f = {}) {
@@ -28,4 +28,5 @@ let n = 0; for (const [name, [ym, last, f]] of Object.entries(cases)) { const { 
   assert(h.includes('Tên &lt;script>') && !h.includes('Câu cũ'), 'chỉ nhận câu sửa khi số chưa đổi'); assert(!h.includes(`<h3>${a.rec[1].t}</h3>`), 'bỏ được một việc'); assert.equal(b.rec.length, a.rec.length); }
 for (const [f, re] of [[{ from: 1, last: 10 }, /ít nhất 14 ngày/], [{ target: 0, last: 30, noNext: 1 }, /chưa có mục tiêu/]]) { const { D, rows } = world('2027-06', f.last, f); assert.throws(() => deck(D, 'KALA', '2027-06', rows.KALA, {}), re); }
 assert.throws(() => deck(world('2027-06', 5).D, 'KALA', '2027-09', [], {}), /chưa có số liệu/); assert.equal(holiday('2027-02-06'), 'Tết'); assert.equal(holiday('2027-02-14'), 'Valentine');
+assert.deepEqual(path('M1,2h3V9q1,-2 2,0t2,0Zm1,1l2,2'), [['M', 1, 2], ['L', 4, 2], ['L', 4, 9], ['Q', 5, 7, 6, 9], ['Q', 7, 11, 8, 9], ['Z'], ['M', 2, 3], ['L', 4, 5]]); assert.throws(() => path('M0,0A1,1 0 0 1 2,2'), /Không đọc được/); // hình vẽ cho PowerPoint
 console.log(`deck: ${n} bộ slide đạt`);

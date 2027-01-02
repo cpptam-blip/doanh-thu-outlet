@@ -1,6 +1,7 @@
-// Export báo cáo tháng: xem trước bộ slide, sửa phần tư vấn, tải PDF hoặc ảnh
+// Export báo cáo tháng: xem trước bộ slide, sửa phần tư vấn, tải PowerPoint, PDF hoặc ảnh
 import { deck } from '../deck.js';
 import { shot, pdf, zip } from '../shot.js';
+import { pptx } from '../pptx.js';
 import { period } from '../calc.js';
 import { esc } from '../fmt.js';
 import { $, $$, busy, dialog, download, toast, chip } from '../ui.js';
@@ -20,8 +21,8 @@ export async function open(S, os, d) {
   const ym = d.slice(0, 7), P = period('month', d), im = Object.fromEntries(S.raw.itemMap.map(m => [m.o + '|' + m.key, m.field])), R = {}, tn = `${+ym.slice(5)}/${ym.slice(0, 4)}`;
   let o = os[0], K = null, root = null, run = 0;
   const box = document.createElement('dialog'); box.className = 'mon'; box.setAttribute('aria-label', 'Báo cáo tháng ' + tn);
-  box.innerHTML = `<div class="monb"><h2>Báo cáo tháng ${tn}</h2>${os.length > 1 ? `<div class="seg" role="group" aria-label="Outlet">${os.map(x => `<button type="button" data-o="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}<div class="tools"><span data-note></span><button class="btn" data-ed>Sửa tư vấn</button><button class="btn" data-zip>Tải ảnh</button><button class="btn primary" data-pdf>Tải PDF</button></div><button class="btn" data-x>Đóng</button></div><div class="monc" tabindex="-1"></div>`;
-  document.body.append(box); const main = $('.monc', box), acts = $$('[data-ed],[data-zip],[data-pdf]', box), file = () => `Bao_cao_thang_${ym}_${o}`;
+  box.innerHTML = `<div class="monb"><h2>Báo cáo tháng ${tn}</h2>${os.length > 1 ? `<div class="seg" role="group" aria-label="Outlet">${os.map(x => `<button type="button" data-o="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}<div class="tools"><span data-note></span><button class="btn" data-ed>Sửa tư vấn</button><button class="btn" data-zip>Tải ảnh</button><button class="btn" data-ppt>Tải PowerPoint</button><button class="btn primary" data-pdf>Tải PDF</button></div><button class="btn" data-x>Đóng</button></div><div class="monc" tabindex="-1"></div>`;
+  document.body.append(box); const main = $('.monc', box), acts = $$('[data-ed],[data-zip],[data-ppt],[data-pdf]', box), file = () => `Bao_cao_thang_${ym}_${o}`;
   const size = () => { if (!root) return; const w = Math.min(1180, main.clientWidth - parseFloat(getComputedStyle(main).paddingLeft) * 2); root.host.style.setProperty('--w', w + 'px'); root.host.style.setProperty('--k', w / 1600); };
   const tip = $('#toast'), off = () => { document.body.append(tip); removeEventListener('resize', size); removeEventListener('hashchange', shut); box.remove(); document.documentElement.style.overflow = ''; }, shut = () => box.close();
   box.append(tip); /* thông báo phải nằm trong hộp thoại mới hiện lên trên */ box.onclose = off; addEventListener('resize', size); addEventListener('hashchange', shut); document.documentElement.style.overflow = 'hidden';
@@ -44,6 +45,7 @@ export async function open(S, os, d) {
   const all = async (b, type) => { const t = b.textContent, r = [], L = secs(), css = K.css; lock(true); try { for (const [i, s] of L.entries()) { b.textContent = `Đang tạo ${i + 1}/${L.length}`; r.push(await shot(s, css, type)); if (!box.isConnected) return null; } return r; } finally { b.textContent = t; lock(false); } };
   const on = (q, f) => { const b = $(q, box); b.onclick = () => busy(b, () => f(b)); };
   on('[data-pdf]', async b => { const f = file(), n = K.name, r = await all(b, 'image/jpeg'); if (r) { download(await pdf(r, `${n} - Báo cáo tháng ${tn}`), f + '.pdf'); toast('Đã tạo PDF'); } });
+  on('[data-ppt]', async b => { const f = file(), n = K.name, t = b.textContent, L = secs(), css = K.css; lock(true); try { const r = await pptx(L, css, `${n} - Báo cáo tháng ${tn}`, (i, m) => { b.textContent = `Đang tạo ${i + 1}/${m}`; return box.isConnected; }); if (r) { download(r, f + '.pptx'); toast('Đã tạo PowerPoint'); } } finally { b.textContent = t; lock(false); } });
   on('[data-zip]', async b => { const f = file(), r = await all(b, 'image/png'); if (r) { download(await zip(r.map((x, i) => [`${f}_${String(i + 1).padStart(2, '0')}.png`, x])), f + '_anh.zip'); toast('Đã tạo ảnh'); } });
   on('[data-ed]', async () => {
     const v = await dialog('Sửa tư vấn', `<div class="advs">${K.rec.map((r, i) => `<fieldset class="adv"><label class="on"><input type="checkbox" name="on${i}" ${r.off ? '' : 'checked'}>Đưa việc này vào báo cáo</label><input name="t${i}" maxlength="34" value="${esc(r.my_t)}" placeholder="${esc(r.t)}" aria-label="Tên việc"><textarea name="b${i}" rows="3" maxlength="260" placeholder="${esc(r.b)}" aria-label="Vì sao cần làm">${esc(r.my_b)}</textarea><textarea name="a${i}" rows="3" maxlength="260" placeholder="${esc(r.a)}" aria-label="Làm thế nào">${esc(r.my_a)}</textarea></fieldset>`).join('')}</div>`, { ok: 'Lưu' });
